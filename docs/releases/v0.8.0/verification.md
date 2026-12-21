@@ -46,6 +46,19 @@ found an unresolved transaction-state ambiguity. Retain v1.17.10 and deny
 unproven replay. [Prompty](../../evidence/task08/README.md) uses the tested
 v0.17.3 minimum with v0.18.0 checked separately.
 
+## Vulnerability checks
+
+On Go 1.27.5 for darwin/arm64, `make vuln` scanned the library source
+of all ten modules with govulncheck v1.11.0 and the Go vulnerability
+database dated 2026-12-16 21:59:06 UTC. The scanner reported no
+vulnerabilities. A separate `govulncheck -test ./...` pass included
+the Go examples and ordinary test packages of each module. It also
+reported no vulnerabilities in the standalone Prompty consumer fixture.
+These results cover the selected toolchain, module graphs and default
+build tags. For a deployed application, follow the
+[consumer vulnerability check](../../verification.md#consumer-vulnerability-check)
+with its release configuration and dependencies.
+
 ## Consumer and rollback checks
 
 | Profile | Inputs and observed result |
