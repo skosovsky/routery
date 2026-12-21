@@ -372,3 +372,75 @@ func TestSequenceConcurrentRecordAroundAuthorization(t *testing.T) {
 		})
 	}
 }
+
+func TestSequenceSharedFallbackLimit(t *testing.T) {
+	// Arrange.
+	coordinator, id := setup(t)
+	now := time.Unix(100, 0)
+	calls := 0
+	s := failingSequence(t, &now, attempt.NotExecuted, &calls)
+	s.Replay = func(Failure[failureClass]) (attempt.Replay, error) {
+		return attempt.Replay{Retryable: true, Replayable: true, UseFallback: true}, nil
+	}
+	s.Next = func(_ context.Context, previous Step[string], decision attempt.Decision) (Step[string], error) {
+		if decision.Action != attempt.Fallback || previous.Request != "A" {
+			t.Fatal("unexpected fallback")
+		}
+		return Step[string]{
+			Request:  "B",
+			Identity: attempt.Identity{Operation: id.Operation, Attempt: "secondary"},
+		}, nil
+	}
+	// Act.
+	result, err := s.Run(t.Context(), coordinator, Step[string]{Request: "A", Identity: id})
+	// Assert.
+	if err != nil || result.Failure == nil || result.Failure.Err == nil || result.Failure.Class != transientFailure ||
+		result.Decision.Action != attempt.Stop || result.Decision.Reason != attempt.BudgetExhausted ||
+		calls != 2 || len(result.Trace) != 2 || result.Trace[1].Identity.Attempt != "secondary" {
+		t.Fatalf("calls=%d result=%+v err=%v", calls, result, err)
+	}
+}
+
+func TestSequenceSingleRowAfterReset(t *testing.T) {
+	for _, limit := range []int{1, 2} {
+		// Arrange. With two slots permission is revoked before the replacement.
+		coord, err := attempt.NewCoordinator("pnl", limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		now := time.Unix(100, 0)
+		s := sequenceFixture(t, &now)
+		denied := errors.New("access revoked")
+		rows := 0
+		s.Boundary = testBoundary{
+			Fresh: func(context.Context, string) error {
+				if rows > 0 && limit == 2 {
+					return denied
+				}
+				return nil
+			},
+			Dispatch: func(_ routery.RouteCall[string], r *Receipt) (routery.BasicRouteResult[string], error) {
+				rows++
+				event, _, snapshotErr := r.Snapshot()
+				if snapshotErr != nil {
+					t.Fatal(snapshotErr)
+				}
+				event.Phase, event.Committed = attempt.Terminal, true
+				return routery.BasicHandled("P&L row 1"), errors.Join(errors.New("interrupted"), r.Record(event))
+			}}
+		s.Replay = func(Failure[failureClass]) (attempt.Replay, error) {
+			return attempt.Replay{Retryable: true, Replayable: true, SafeDuplicate: true, ResetProtocol: true}, nil
+		}
+		// Act.
+		result, err := s.Run(
+			t.Context(),
+			coord,
+			Step[string]{Request: "report", Identity: attempt.Identity{Operation: "pnl", Attempt: "first"}},
+		)
+		// Assert.
+		if rows != 1 || (limit == 2 && !errors.Is(err, denied)) ||
+			(limit == 1 && (err != nil || result.Decision.Reason != attempt.BudgetExhausted)) {
+			t.Fatalf("limit=%d rows=%d decision=%+v err=%v", limit, rows, result.Decision, err)
+		}
+	}
+}

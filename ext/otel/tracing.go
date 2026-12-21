@@ -31,12 +31,16 @@ type AttributeProjection[Kind comparable, Reason comparable] func(TraceResult[Ki
 
 // Tracing records one span around each call, not the returned resource lifetime.
 // A nil projection publishes only canonical action and bounded error status.
+// A panic after the handler returns discards any undelivered Lifetime.
 // An empty spanName uses a fixed name; explicit names must be safe host labels.
 func Tracing[Req any, Kind comparable, Reason comparable, Payload any](
 	tracer trace.Tracer,
 	spanName string,
 	projection AttributeProjection[Kind, Reason],
 ) routery.RouteMiddleware[Req, Kind, Reason, Payload] {
+	if spanName == "" {
+		spanName = defaultSpanName
+	}
 	if tracer == nil {
 		return func(routery.RouteHandler[Req, Kind, Reason, Payload]) routery.RouteHandler[Req, Kind, Reason, Payload] {
 			return func(routery.RouteCall[Req]) (routery.RouteResult[Kind, Reason, Payload], error) {
@@ -55,15 +59,27 @@ func Tracing[Req any, Kind comparable, Reason comparable, Payload any](
 		}
 
 		return func(call routery.RouteCall[Req]) (routery.RouteResult[Kind, Reason, Payload], error) {
-			name := spanName
-			if name == "" {
-				name = defaultSpanName
-			}
-
-			ctx, span := tracer.Start(call.Context, name)
-			defer span.End()
+			ctx, span := tracer.Start(call.Context, spanName)
+			// Ownership transfers to the caller only after the span has ended.
+			var pending *routery.Lifetime
+			defer func() {
+				if pending != nil {
+					discardInterrupted(pending)
+				}
+			}()
+			// A directly deferred SDK End can record the panic value as an exception.
+			returned := false
+			defer func() {
+				if !returned {
+					endInterrupted(span)
+					return
+				}
+				span.End()
+				pending = nil
+			}()
 
 			result, err := next(call.WithContext(ctx))
+			pending = result.Lifetime
 			result, err = routery.ValidateRouteResult(result, err)
 			if result.Match.RouteID == "" && len(result.Match.Path) == 0 {
 				result = result.WithMatch(call.Match)
@@ -72,11 +88,12 @@ func Tracing[Req any, Kind comparable, Reason comparable, Payload any](
 				span.SetStatus(codes.Error, "route failed")
 			}
 
+			span.SetAttributes(attribute.String(actionAttribute, string(result.Action)))
 			setProjectedAttributes(span, projection, TraceResult[Kind, Reason]{
 				Action: result.Action, Kind: result.Kind, Reason: result.Reason,
 				Match: result.Match, Err: err,
 			})
-			span.SetAttributes(attribute.String(actionAttribute, string(result.Action)))
+			returned = true
 			return result, err
 		}
 	}
@@ -95,4 +112,16 @@ func setProjectedAttributes[Kind comparable, Reason comparable](
 			span.SetAttributes(attr)
 		}
 	}
+}
+
+// These helpers run only during unwinding. A second panic must not replace the first.
+func discardInterrupted(life *routery.Lifetime) {
+	defer func() { _ = recover() }()
+	_ = life.Close()
+}
+
+func endInterrupted(span trace.Span) {
+	defer func() { _ = recover() }()
+	defer func() { span.End() }()
+	span.SetStatus(codes.Error, "route failed")
 }

@@ -38,6 +38,8 @@ func (life *Lifetime) OnClose(fn func()) {
 }
 
 // Close releases the owned resource and attached callbacks exactly once.
+// If cleanup or a callback panics, Close runs the remaining callbacks before
+// propagating the first panic to the goroutine performing cleanup.
 func (life *Lifetime) Close() error {
 	if life == nil {
 		return nil
@@ -50,13 +52,28 @@ func (life *Lifetime) Close() error {
 			hooks := life.hooks
 			life.hooks = nil
 			life.mu.Unlock()
-			for _, fn := range hooks {
-				fn()
-			}
+			finishHooks(hooks, recover())
 		}()
 		if life.cleanup != nil {
 			life.closeErr = life.cleanup()
 		}
 	})
 	return life.closeErr
+}
+
+// A failed notification must not strand later releases such as a bulkhead permit.
+func finishHooks(hooks []func(), first any) {
+	for _, fn := range hooks {
+		func() {
+			defer func() {
+				if failure := recover(); failure != nil && first == nil {
+					first = failure
+				}
+			}()
+			fn()
+		}()
+	}
+	if first != nil {
+		panic(first)
+	}
 }

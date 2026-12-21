@@ -39,3 +39,15 @@ func ExampleNewFindRouteHandler_withRetryIf() {
 	fmt.Println(err != nil, outcome.HasPayload)
 	// Output: true false
 }
+
+// Disable the driver's retries when the host owns the retry budget.
+func ExampleRetryPolicy_singleAttempt() {
+	opts := options.Client().SetRetryReads(false).SetRetryWrites(false)
+	retry := routerymongo.RetryPolicy[routerymongo.FindRequest](nil)
+	fmt.Println(
+		*opts.RetryReads,
+		*opts.RetryWrites,
+		retry(context.Background(), routerymongo.FindRequest{}, mongo.ErrClientDisconnected),
+	)
+	// Output: false false false
+}

@@ -126,15 +126,18 @@ func TestCircuitBreakerOpensAfterFailures(t *testing.T) {
 
 func TestFirstSuccessfulPayloadReturnsFirstPayloadResult(t *testing.T) {
 	// Arrange.
+	started := make(chan struct{})
 	slow := func(call RouteCall[int]) (RouteResult[testKind, testReason, string], error) {
+		close(started)
+		<-call.Context.Done()
+		return AbortResult[testKind, testReason, string](), call.Context.Err()
+	}
+	fast := func(call RouteCall[int]) (RouteResult[testKind, testReason, string], error) {
 		select {
-		case <-time.After(50 * time.Millisecond):
-			return Handled(testKindHandled, testReasonHandled, "slow"), nil
+		case <-started:
 		case <-call.Context.Done():
 			return AbortResult[testKind, testReason, string](), call.Context.Err()
 		}
-	}
-	fast := func(RouteCall[int]) (RouteResult[testKind, testReason, string], error) {
 		return Handled(testKindHandled, testReasonHandled, "fast"), nil
 	}
 	handler := FirstSuccessfulPayload(slow, fast)

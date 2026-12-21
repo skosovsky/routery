@@ -120,6 +120,16 @@ func (selector Selector[Input, Key, Scope, Descriptor, Reason]) Select(
 	candidates []Candidate[Key, Scope, Descriptor],
 	affinity Affinity[Key, Scope, Descriptor],
 ) (Selection[Key, Scope, Descriptor, Reason], error) {
+	return selector.selectCandidate(ctx, evaluation, candidates, affinity, nil)
+}
+
+func (selector Selector[Input, Key, Scope, Descriptor, Reason]) selectCandidate(
+	ctx context.Context,
+	evaluation Evaluation[Input],
+	candidates []Candidate[Key, Scope, Descriptor],
+	affinity Affinity[Key, Scope, Descriptor],
+	trace *SelectionTrace,
+) (Selection[Key, Scope, Descriptor, Reason], error) {
 	evaluation = effectiveEvaluation(ctx, evaluation)
 	var binding routery.RouteBinding[Key, Candidate[Key, Scope, Descriptor]]
 	result := Selection[Key, Scope, Descriptor, Reason]{
@@ -135,43 +145,12 @@ func (selector Selector[Input, Key, Scope, Descriptor, Reason]) Select(
 	if err != nil {
 		return result, err
 	}
-	best := -1
-	bestScore := math.Inf(-1)
-	bestPreferred := false
-	for index, candidate := range frozen {
-		if err = ctx.Err(); err != nil {
-			return result, err
-		}
-		eligible, eligibilityErr := selector.Eligible(evaluation, candidate)
-		if eligibilityErr != nil {
-			return result, eligibilityErr
-		}
-		allowed := eligible.Allowed && affinity.allows(candidate)
-		stage := NotRejected
-		if !eligible.Allowed {
-			stage = DomainRejected
-		} else if !allowed {
-			stage = AffinityRejected
-		}
-		result.Explanation = append(result.Explanation, Explanation[Key, Reason]{
-			Key:            candidate.Key,
-			Fingerprint:    candidate.Fingerprint,
-			Eligible:       allowed,
-			DomainEligible: eligible.Allowed,
-			Rejection:      stage,
-			Reason:         eligible.Reason,
-		})
-		if !allowed {
-			continue
-		}
-		score, rankErr := selector.rank(evaluation, candidate)
-		if rankErr != nil {
-			return result, rankErr
-		}
-		preferred := affinity.preferred(candidate, evaluation.Now)
-		if betterCandidate(best, score, bestScore, preferred, bestPreferred) {
-			best, bestScore, bestPreferred = index, score, preferred
-		}
+	best, err := selector.selectIndex(ctx, evaluation, frozen, affinity, &result, trace)
+	if err != nil {
+		return result, err
+	}
+	if err = ctx.Err(); err != nil {
+		return result, err
 	}
 	if best < 0 {
 		if affinity.Strength == Required {
@@ -180,6 +159,10 @@ func (selector Selector[Input, Key, Scope, Descriptor, Reason]) Select(
 		return result, nil
 	}
 	chosen := frozen[best]
+	affinityResult := affinity.result(chosen, evaluation.Now)
+	if err = ctx.Err(); err != nil {
+		return result, err
+	}
 	match := routery.RouteMatch{
 		RouteID:  chosen.Route,
 		Path:     []routery.RouteID{chosen.Route},
@@ -194,8 +177,80 @@ func (selector Selector[Input, Key, Scope, Descriptor, Reason]) Select(
 		evaluation.References.Input,
 		evaluation.References.Fingerprint(),
 	)
-	result.Affinity = affinity.result(chosen, evaluation.Now)
+	result.Affinity = affinityResult
 	return result, nil
+}
+
+func (selector Selector[Input, Key, Scope, Descriptor, Reason]) selectIndex(
+	ctx context.Context,
+	evaluation Evaluation[Input],
+	frozen []Candidate[Key, Scope, Descriptor],
+	affinity Affinity[Key, Scope, Descriptor],
+	result *Selection[Key, Scope, Descriptor, Reason],
+	trace *SelectionTrace,
+) (int, error) {
+	if trace != nil {
+		trace.Rows = make([]RankRow, len(frozen))
+	}
+	best := -1
+	bestScore := math.Inf(-1)
+	bestPreferred := false
+	for index, candidate := range frozen {
+		if err := ctx.Err(); err != nil {
+			return -1, err
+		}
+		eligible, eligibilityErr := selector.Eligible(evaluation, candidate)
+		if eligibilityErr != nil {
+			return -1, eligibilityErr
+		}
+		explanation := explainEligibility(candidate, eligible, affinity)
+		result.Explanation = append(result.Explanation, explanation)
+		if !explanation.Eligible {
+			if trace != nil {
+				trace.Rows[index].Index = index
+				trace.Rows[index].Rejection = explanation.Rejection
+			}
+			continue
+		}
+		if err := ctx.Err(); err != nil {
+			return -1, err
+		}
+		score, rankErr := selector.rank(evaluation, candidate)
+		if rankErr != nil {
+			return -1, rankErr
+		}
+		preferred := affinity.preferred(candidate, evaluation.Now)
+		won := betterCandidate(best, score, bestScore, preferred, bestPreferred)
+		if trace != nil {
+			trace.record(index, score, preferred, won)
+		}
+		if won {
+			best, bestScore, bestPreferred = index, score, preferred
+		}
+	}
+	return best, nil
+}
+
+func explainEligibility[K, S, R comparable, D any](
+	candidate Candidate[K, S, D],
+	eligible Eligibility[R],
+	affinity Affinity[K, S, D],
+) Explanation[K, R] {
+	allowed := eligible.Allowed && affinity.allows(candidate)
+	stage := NotRejected
+	if !eligible.Allowed {
+		stage = DomainRejected
+	} else if !allowed {
+		stage = AffinityRejected
+	}
+	return Explanation[K, R]{
+		Key:            candidate.Key,
+		Fingerprint:    candidate.Fingerprint,
+		Eligible:       allowed,
+		DomainEligible: eligible.Allowed,
+		Rejection:      stage,
+		Reason:         eligible.Reason,
+	}
 }
 
 func betterCandidate(best int, score, bestScore float64, preferred, bestPreferred bool) bool {

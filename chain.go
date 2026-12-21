@@ -26,12 +26,12 @@ func Chain[Req any, Kind comparable, Reason comparable, Payload any](
 			if err != nil {
 				return result, err
 			}
-			last = result
 			if result.Action != ActionNext {
 				return result, nil
 			}
-			if closed, closeErr := discardResult(result, nil); closeErr != nil {
-				return closed, closeErr
+			last, _, err = discardResult(call.Request, result, nil)
+			if err != nil {
+				return last, err
 			}
 		}
 

@@ -9,17 +9,21 @@ import (
 	"io"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
 
 type testDriverConfig struct {
-	block    bool
-	execErr  error
-	queryErr error
+	block        bool
+	execErrors   []error
+	iterationErr error
+	execErr      error
+	queryErr     error
 }
 
 type testDriverState struct {
+	openCalls       atomic.Int32
 	beginCalls      int
 	commitCalls     int
 	execCalls       int
@@ -115,13 +119,14 @@ func (state *testDriverState) recordCommit() {
 	state.commitCalls++
 }
 
-func (state *testDriverState) recordExec(statement string, args []driver.NamedValue) {
+func (state *testDriverState) recordExec(statement string, args []driver.NamedValue) int {
 	state.mu.Lock()
 	defer state.mu.Unlock()
 
 	state.execCalls++
 	state.execStatements = append(state.execStatements, statement)
 	state.execValues = append(state.execValues, namedValuesToAny(args))
+	return state.execCalls
 }
 
 func (state *testDriverState) recordQuery(statement string, args []driver.NamedValue) {
@@ -195,6 +200,7 @@ type testDriver struct {
 }
 
 func (driverImplementation *testDriver) Open(string) (driver.Conn, error) {
+	driverImplementation.state.openCalls.Add(1)
 	return &testConn{
 		config: driverImplementation.config,
 		state:  driverImplementation.state,
@@ -236,11 +242,15 @@ func (conn *testConn) ExecContext(
 		return nil, ctx.Err()
 	}
 
-	if conn.config.execErr != nil {
+	call := conn.state.recordExec(statement, args)
+	if call <= len(conn.config.execErrors) {
+		if err := conn.config.execErrors[call-1]; err != nil {
+			return nil, err
+		}
+	} else if conn.config.execErr != nil {
 		return nil, conn.config.execErr
 	}
 
-	conn.state.recordExec(statement, args)
 	return driver.RowsAffected(1), nil
 }
 
@@ -264,14 +274,16 @@ func (conn *testConn) QueryContext(
 
 	conn.state.recordQuery(statement, args)
 	return &testRows{
-		state: conn.state,
+		iterationErr: conn.config.iterationErr,
+		state:        conn.state,
 	}, nil
 }
 
 type testRows struct {
-	closed  bool
-	emitted bool
-	state   *testDriverState
+	iterationErr error
+	closed       bool
+	emitted      bool
+	state        *testDriverState
 }
 
 func (rows *testRows) Close() error {
@@ -290,6 +302,9 @@ func (rows *testRows) Columns() []string {
 
 func (rows *testRows) Next(destination []driver.Value) error {
 	if rows.emitted {
+		if rows.iterationErr != nil {
+			return rows.iterationErr
+		}
 		return io.EOF
 	}
 

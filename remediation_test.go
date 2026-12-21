@@ -304,8 +304,8 @@ func TestFallbackCleanupCancellationStopsSecondary(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		providerErr := errors.New("provider")
-		calls := 0
-		owner := NewLifetime(nil)
+		calls, closes := 0, 0
+		owner := NewLifetime(func() error { closes++; return nil })
 		owner.OnClose(cancel)
 		primary := func(RouteCall[int]) (BasicRouteResult[string], error) {
 			result := BasicHandled("partial")
@@ -322,8 +322,8 @@ func TestFallbackCleanupCancellationStopsSecondary(t *testing.T) {
 		result, err := InvokeRouteHandler(ctx, 0, handler)
 		// Assert.
 		if !errors.Is(err, providerErr) || !errors.Is(err, context.Canceled) || calls != 0 ||
-			result.Lifetime != owner || result.Payload != "partial" || result.Match.RouteID != "primary" {
-			t.Fatalf("calls=%d result=%+v err=%v", calls, result, err)
+			closes != 1 || result.Action != ActionAbort || result.HasPayload || result.Lifetime != nil || result.Payload != "" || result.Match.RouteID != "" {
+			t.Errorf("predicate=%v calls=%d result=%+v err=%v", predicate, calls, result, err)
 		}
 	}
 }

@@ -45,12 +45,12 @@ func PredicateFallback[Req any, Kind comparable, Reason comparable, Payload any]
 			result.Action = ActionAbort
 			return result, errors.Join(err, cancelErr)
 		}
-		if closed, closeErr := discardResult(result, err); closeErr != nil {
+		closed, diagnostic, closeErr := discardResult(call.Request, result, err)
+		if closeErr != nil {
 			return closed, closeErr
 		}
 		if cancelErr := call.Context.Err(); cancelErr != nil {
-			result.Action = ActionAbort
-			return result, errors.Join(err, cancelErr)
+			return AbortResult[Kind, Reason, Payload](), errors.Join(diagnostic, cancelErr)
 		}
 		return secondary(call)
 	}

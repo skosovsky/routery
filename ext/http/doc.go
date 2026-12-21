@@ -3,7 +3,7 @@
 // it invokes once, does not prepare bodies, and maps sole StatusError to a response.
 //
 // The adapter returns *[http.Response] payloads for successful (2xx) calls. For non-2xx responses it returns *StatusError; inspect the
-// response body via StatusError.Response while using routery.RetryIf with DefaultRetryPolicy.
+// final response via StatusError.Response when the result retains its Lifetime.
 //
 // PrepareRequest consumes unprepared bodies before retries or fan-out. It closes
 // the source once and returns a new immutable template with independent GetBody
@@ -15,8 +15,10 @@
 // is too large, execution fails before sending the request with
 // ErrReplayBodyTooLarge.
 //
-// DefaultRetryPolicy(ctx, req, err) closes only intermediate retryable response
-// bodies before the next attempt. On exhausted retries, the final response body
+// The retry predicates never read or close bodies. After approval RetryIf closes
+// the intermediate result before waiting. Cancellation after successful cleanup
+// leaves no Lifetime. Treat any joined StatusError as diagnostic only in that case.
+// On exhausted retries, the final response body
 // remains open for the caller. Transport failures are returned as plain errors;
 // the original request passed to the handler must be forwarded as req.
 //
@@ -24,6 +26,10 @@
 // Timeouts and parallel selection preserve winner ownership until completion or
 // close. Always close final response bodies, including StatusError.Response.
 //
+// StatusError.Request must identify the unchanged original template for
+// automatic replay. Keep retries around a nested GET local to that lookup.
+// Disable redirects on both the inner and outer clients for writes using
+// CheckRedirect returning [http.ErrUseLastResponse].
 // DefaultRetryPolicy never retries POST/PATCH based solely on status 503.
 // Technical body replayability does not prove idempotency or no remote effect.
 // Use an explicit caller-owned replay/deduplication policy for those operations.

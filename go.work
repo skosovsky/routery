@@ -1,4 +1,4 @@
-go 1.27.2
+go 1.27.5
 
 use (
 	.
@@ -10,4 +10,5 @@ use (
 	./ext/redis
 	./ext/s3
 	./ext/sql
+	./integration/prompty
 )

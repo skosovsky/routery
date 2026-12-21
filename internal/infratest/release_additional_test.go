@@ -10,6 +10,7 @@ import (
 )
 
 func TestReleaseExactCandidateTagsAndManifestAllowlist(t *testing.T) {
+	t.Parallel()
 	// Arrange.
 	fixture := newReleaseFixture(t)
 	// Act.
@@ -47,17 +48,18 @@ func TestReleaseExactCandidateTagsAndManifestAllowlist(t *testing.T) {
 		fixture.source,
 		candidate,
 	)
-	if changed != "packages/test/go.mod" {
+	if changed != "packages/test/go.mod\npackages/test/go.sum" {
 		t.Fatalf("unexpected candidate changes: %s", changed)
 	}
 }
 
 func TestReleaseRejectsModulePathMismatch(t *testing.T) {
+	t.Parallel()
 	// Arrange: module path does not match its directory.
 	fixture := newReleaseFixture(t)
-	write(t, filepath.Join(fixture.repo, "packages/test/go.mod"), []byte("module example.invalid/wrong\n\ngo 1.27.2\n"))
+	write(t, filepath.Join(fixture.repo, "packages/test/go.mod"), []byte("module example.invalid/wrong\n\ngo 1.27.5\n"))
 	command(t, fixture.repo, nil, "git", "add", "packages/test/go.mod")
-	command(t, fixture.repo, nil, "git", "commit", "--quiet", "-m", "wrong module")
+	command(t, fixture.repo, nil, "git", "commit", "--no-gpg-sign", "--quiet", "-m", "wrong module")
 	fixture.source = command(t, fixture.repo, nil, "git", "rev-parse", "HEAD")
 	// Act.
 	out, err := fixture.invoke(t, "patch", fixture.source)
@@ -79,6 +81,7 @@ func TestReleaseRejectsModulePathMismatch(t *testing.T) {
 }
 
 func TestReleaseDeclinedConfirmationRetainsCandidate(t *testing.T) {
+	t.Parallel()
 	// Arrange: EOF declines publication after preparation.
 	fixture := newReleaseFixture(t)
 	cmd := exec.CommandContext(t.Context(), "bash", "scripts/release.sh", "patch", fixture.source)
@@ -116,20 +119,22 @@ func TestReleaseDeclinedConfirmationRetainsCandidate(t *testing.T) {
 }
 
 func TestReleaseEachSourceGatePreventsPublication(t *testing.T) {
-	for _, gate := range []string{"lint", "test", "test-integration", "test-e2e"} {
+	t.Parallel()
+	for _, gate := range []string{"lint", "test", "test-integration", "test-e2e", "test-live", "vuln", "cover", "fuzz", "bench"} {
 		t.Run(gate, func(t *testing.T) {
+			t.Parallel()
 			// Arrange: fail one selected gate in the committed source.
 			fixture := newReleaseFixture(t)
-			makefile := "lint test test-integration test-e2e:\n\t@test \"$(MAKECMDGOALS)\" != \"" + gate + "\"\nmodules:\n\t@printf '.\\npackages/test\\n'\n"
+			makefile := "lint test test-integration test-e2e test-live vuln cover fuzz bench:\n\t@test \"$(MAKECMDGOALS)\" != \"" + gate + "\"\nmodules:\n\t@printf '.\\npackages/test\\n'\n"
 			write(t, filepath.Join(fixture.repo, "Makefile"), []byte(makefile))
 			command(t, fixture.repo, nil, "git", "add", "Makefile")
-			command(t, fixture.repo, nil, "git", "commit", "--quiet", "-m", "reject selected gate")
+			command(t, fixture.repo, nil, "git", "commit", "--no-gpg-sign", "--quiet", "-m", "reject selected gate")
 			fixture.source = command(t, fixture.repo, nil, "git", "rev-parse", "HEAD")
 			// Act.
 			out, err := fixture.invoke(t, "patch", fixture.source)
 			// Assert.
-			if err == nil {
-				t.Fatalf("failed %s gate accepted: %s", gate, out)
+			if err == nil || !strings.Contains(out, "candidate failed "+gate) {
+				t.Fatalf("expected failure at %s: %s", gate, out)
 			}
 			if refs := command(
 				t,
@@ -143,5 +148,29 @@ func TestReleaseEachSourceGatePreventsPublication(t *testing.T) {
 				t.Fatalf("failed %s gate published refs", gate)
 			}
 		})
+	}
+}
+
+func TestReleaseExcludesConsumerFixture(t *testing.T) {
+	// Arrange.
+	f := newReleaseFixture(t)
+	const fixture = "testdata/prompty-consumer"
+	write(t, filepath.Join(f.repo, fixture, "go.mod"), []byte("module example.invalid/consumer\n\ngo 1.27.5\n"))
+	write(t, filepath.Join(f.repo, fixture, "consumer_test.go"), []byte("package consumer\n"))
+	makefile := string(read(t, filepath.Join(f.repo, "Makefile")))
+	makefile = strings.Replace(makefile, "-name vendor", "-name vendor -o -name testdata", 1)
+	write(t, filepath.Join(f.repo, "Makefile"), []byte(makefile))
+	command(t, f.repo, nil, "git", "add", "Makefile", fixture)
+	command(t, f.repo, nil, "git", "commit", "--no-gpg-sign", "-m", "add isolated consumer")
+	source := command(t, f.repo, nil, "git", "rev-parse", "HEAD")
+	// Act.
+	out, err := f.invoke(t, "patch", source)
+	// Assert.
+	if err != nil {
+		t.Fatalf("release with fixture: %v %s", err, out)
+	}
+	refs := command(t, f.repo, nil, "git", "ls-remote", "--refs", f.remote)
+	if strings.Contains(refs, "testdata/") || !strings.Contains(refs, "refs/tags/packages/test/") {
+		t.Fatalf("unexpected release refs: %s", refs)
 	}
 }

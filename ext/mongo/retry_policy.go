@@ -66,11 +66,12 @@ func isMongoAuthOrValidationCode(code int) bool {
 	}
 }
 
-// RetryPolicy requires explicit host evidence; nil evidence denies repetition.
+// RetryPolicy requires explicit host evidence and refuses active or unknown transaction states.
+// Without a session, a TransactionalRequest can still veto replay.
 func RetryPolicy[Req any](evidence attempt.Evidence[Req]) routery.RetryPredicate[Req] {
 	predicate := attempt.RetryPredicate(IsTransientError, evidence)
 	return func(ctx context.Context, req Req, err error) bool {
-		if inMongoTransaction(ctx) || transactionFromRequest(req) {
+		if !sessionAllowsRetry(ctx) || transactionFromRequest(req) {
 			return false
 		}
 		return predicate(ctx, req, err)

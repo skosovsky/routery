@@ -166,3 +166,37 @@ func TestTimeoutTransfersOwnedLifetime(t *testing.T) {
 		t.Fatal("owned lifetime did not cancel")
 	}
 }
+
+func TestLifetimeCompletesHooksBeforePropagatingPanic(t *testing.T) {
+	t.Parallel()
+	for _, failCleanup := range []bool{false, true} {
+		// Arrange.
+		order := ""
+		life := NewLifetime(func() error {
+			order += "C"
+			if failCleanup {
+				panic("cleanup")
+			}
+			return nil
+		})
+		life.OnClose(func() { order += "A"; panic("first") })
+		life.OnClose(func() { order += "B"; panic("second") })
+		life.OnClose(func() { order += "R" })
+		want := "first"
+		if failCleanup {
+			want = "cleanup"
+		}
+		// Act.
+		var caught any
+		func() {
+			defer func() { caught = recover() }()
+			_ = life.Close()
+		}()
+		err := life.Close()
+		life.OnClose(func() { order += "L" })
+		// Assert.
+		if caught != want || order != "CABRL" || err != nil {
+			t.Fatal(caught, order, err)
+		}
+	}
+}

@@ -14,6 +14,17 @@ import (
 	"github.com/skosovsky/routery"
 )
 
+func testClient(t *testing.T, addr string) *redis.Client {
+	t.Helper()
+	client := redis.NewClient(&redis.Options{Addr: addr, MaxRetries: -1})
+	t.Cleanup(func() {
+		if err := client.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	return client
+}
+
 func TestIntegrationNewRouteHandlerNilScan(t *testing.T) {
 	t.Parallel()
 	mr, err := miniredis.Run()
@@ -21,7 +32,7 @@ func TestIntegrationNewRouteHandlerNilScan(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(mr.Close)
-	client := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	client := testClient(t, mr.Addr())
 
 	ex := NewRouteHandler[int, string](func(context.Context, int) (redis.Cmder, error) {
 		return client.Get(context.Background(), "k"), nil
@@ -41,7 +52,7 @@ func TestIntegrationNewRouteHandlerGetHit(t *testing.T) {
 	t.Cleanup(mr.Close)
 	_ = mr.Set("k", "v")
 
-	client := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	client := testClient(t, mr.Addr())
 	ex := NewStringRouteHandler(func(ctx context.Context, _ int) (redis.Cmder, error) {
 		return client.Get(ctx, "k"), nil
 	})
@@ -60,7 +71,7 @@ func TestIntegrationNewRouteHandlerGetMiss(t *testing.T) {
 	}
 	t.Cleanup(mr.Close)
 
-	client := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	client := testClient(t, mr.Addr())
 	ex := NewStringRouteHandler(func(ctx context.Context, _ int) (redis.Cmder, error) {
 		return client.Get(ctx, "missing"), nil
 	})
@@ -95,7 +106,7 @@ func TestIntegrationNewStringRouteHandlerWrongCmdType(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(mr.Close)
-	client := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	client := testClient(t, mr.Addr())
 
 	ex := NewStringRouteHandler(func(ctx context.Context, _ int) (redis.Cmder, error) {
 		return client.Set(ctx, "a", "b", 0), nil
@@ -115,7 +126,7 @@ func TestIntegrationRouteHandlerConcurrent(t *testing.T) {
 	t.Cleanup(mr.Close)
 	_ = mr.Set("n", "0")
 
-	client := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	client := testClient(t, mr.Addr())
 	ex := NewStringRouteHandler(func(ctx context.Context, _ int) (redis.Cmder, error) {
 		return client.Get(ctx, "n"), nil
 	})

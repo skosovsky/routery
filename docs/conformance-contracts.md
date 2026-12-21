@@ -37,8 +37,10 @@ Boundary/Sequence add optional identities, admission, live outcome and coordinat
 replay/reconciliation. No quota backend, OTel, SDK or agent domain schema is mandatory.
 A returned stream handle is not completion. The application closes its canonical
 Lifetime even on partial+error, then separately handles cleanup and receipt settlement
-errors according to its own retry/reconciliation policy. Observability never closes
-owners or releases concurrency permits. Cleanup uses an independent bounded context.
+errors according to its own retry/reconciliation policy. Observers leave every returned owner and
+its permit with the caller. If Tracing cannot deliver a result because the
+projection or span termination panics, it closes that undelivered owner.
+A failing OnClose callback does not prevent later callbacks from releasing permits. Cleanup uses an independent bounded context.
 
 Logging and metrics callbacks run synchronously and may run concurrently. They must be
 bounded, concurrency-safe and non-panicking. Logging Event contains raw Request, Err

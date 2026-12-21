@@ -408,7 +408,9 @@ func TestRoundTripperStatusError(t *testing.T) {
 			got, err := client.Do(requestFor(t, http.MethodGet, nil))
 			// Assert.
 			if valid {
-				if err != nil || got == nil || got.StatusCode != response.StatusCode || body.closes.Load() != 0 {
+				if err != nil || got == nil || got == response || response.Body != body ||
+					got.StatusCode != response.StatusCode ||
+					body.closes.Load() != 0 {
 					t.Fatalf("status mapping response=%v err=%v", got, err)
 				}
 				requireCauses(t, got.Body.Close(), cleanupErr)
@@ -453,12 +455,12 @@ func TestRoundTripperNoImplicitRetry(t *testing.T) {
 			}
 			// Act.
 			response, err := routeryhttp.NewRoundTripper(handler).RoundTrip(request)
-			if fail {
+			switch {
+			case fail:
 				requireCauses(t, err, io.ErrUnexpectedEOF)
-			} else {
-				if err != nil {
-					t.Fatal(err)
-				}
+			case err != nil:
+				t.Fatal(err)
+			default:
 				var wg sync.WaitGroup
 				for range 10 {
 					wg.Go(func() { _ = response.Body.Close() })
@@ -612,11 +614,13 @@ func TestRoundTripperConsumerFixture(t *testing.T) {
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		calls.Add(1)
+		w.Header().Set("Trailer", "X-Final")
 		w.WriteHeader(http.StatusInternalServerError)
 		w.(http.Flusher).Flush()
 		select {
 		case <-release:
 			_, _ = io.WriteString(w, "consumer payload")
+			w.Header().Set("X-Final", "done")
 		case <-req.Context().Done():
 		}
 	}))
@@ -637,7 +641,9 @@ func TestRoundTripperConsumerFixture(t *testing.T) {
 	closeErr := response.Body.Close()
 	repeatErr := response.Body.Close()
 	// Assert.
-	if response.StatusCode != http.StatusInternalServerError || readErr != nil || string(data) != "consumer payload" ||
+	if response.Trailer.Get("X-Final") != "done" || response.StatusCode != http.StatusInternalServerError ||
+		readErr != nil ||
+		string(data) != "consumer payload" ||
 		closeErr != nil ||
 		repeatErr != nil ||
 		calls.Load() != 1 ||
@@ -739,5 +745,109 @@ func TestRoundTripperNoBodyComposition(t *testing.T) {
 				t.Fatal("empty-body composition failed")
 			}
 		})
+	}
+}
+
+func TestConcurrentResponseClose(t *testing.T) {
+	// Arrange.
+	responseErr, uploadErr := errors.New("response close"), errors.New("upload close")
+	body, upload := stream("unread", responseErr), stream("upload", uploadErr)
+	original := &http.Response{StatusCode: http.StatusOK, Body: body}
+	owner := routery.NewLifetime(func() error {
+		if upload.closes.Load() != 0 {
+			return errors.New("premature upload close")
+		}
+		return original.Body.Close()
+	})
+	rt := routeryhttp.NewRoundTripper(constantHandler(handled(original, owner), nil))
+	resp, err := rt.RoundTrip(requestFor(t, http.MethodPost, upload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if original == resp || original.Body != body {
+		t.Fatal("owner response mutated")
+	}
+	// Act.
+	const count = 16
+	results := make(chan error, count)
+	for range count {
+		go func() { results <- resp.Body.Close() }()
+	}
+	// Assert.
+	deadline := time.After(2 * time.Second)
+	for range count {
+		select {
+		case closeErr := <-results:
+			requireCauses(t, closeErr, responseErr, uploadErr)
+		case <-deadline:
+			t.Fatal("concurrent close blocked")
+		}
+	}
+	requireCauses(t, resp.Body.Close(), responseErr, uploadErr)
+	if body.closes.Load() != 1 || upload.closes.Load() != 1 {
+		t.Fatal("duplicate or missing close")
+	}
+	if remaining, readErr := io.ReadAll(body.Reader); readErr != nil || string(remaining) != "unread" {
+		t.Fatal("Close drained response")
+	}
+}
+
+type compositeReader struct {
+	io.ReadCloser
+
+	scratch []byte
+}
+
+func TestAbandonedOwnerClearsResponse(t *testing.T) {
+	// Arrange. The owner clears its field after releasing the shared resource.
+	closeErr := errors.New("owner")
+	body := stream("never drained", closeErr)
+	shared := &compositeReader{ReadCloser: body, scratch: make([]byte, 1)}
+	payload := &http.Response{Body: shared}
+	other := stream("also unread", nil)
+	conflict := &http.Response{Body: other}
+	status := &routeryhttp.StatusError{Response: &http.Response{Body: shared}, Code: 503}
+	cause := errors.Join(status, &routeryhttp.StatusError{Response: conflict, Code: 500})
+	life := routery.NewLifetime(func() error {
+		err := payload.Body.Close()
+		payload.Body = nil
+		conflict.Body = nil
+		return err
+	})
+	adapter := routeryhttp.NewRoundTripper(constantHandler(handled(payload, life), cause))
+	// Act.
+	response, err := adapter.RoundTrip(requestFor(t, http.MethodGet, nil))
+	// Assert.
+	if response != nil {
+		_ = response.Body.Close()
+		t.Fatal("response escaped")
+	}
+	requireCauses(t, err, status, closeErr)
+	if body.closes.Load() != 1 || other.closes.Load() != 1 || len(shared.scratch) != 1 {
+		t.Fatalf("shared=%d independent=%d", body.closes.Load(), other.closes.Load())
+	}
+}
+
+type sharedStreamView []*countedStream
+
+func (v sharedStreamView) Read(buf []byte) (int, error) { return v[0].Read(buf) }
+func (v sharedStreamView) Close() error                 { return v[0].Close() }
+
+func TestAbandonedSharedSliceBody(t *testing.T) {
+	// Arrange.
+	body := stream("shared", nil)
+	shared := sharedStreamView{body}
+	payload := &http.Response{Body: shared}
+	status := &routeryhttp.StatusError{Response: &http.Response{Body: shared}, Code: 503}
+	rt := routeryhttp.NewRoundTripper(constantHandler(handled(payload, routery.NewLifetime(shared.Close)), status))
+	// Act.
+	got, err := rt.RoundTrip(requestFor(t, http.MethodGet, nil))
+	// Assert.
+	if got != nil {
+		_ = got.Body.Close()
+		t.Fatal("conflict returned response")
+	}
+	if !errors.Is(err, status) || body.closes.Load() != 1 {
+		t.Fatal(err, body.closes.Load())
 	}
 }

@@ -4,7 +4,8 @@
 //
 // MessageWriter is synchronous with broker acknowledgements; the host guarantees
 // this for custom writers. Concrete kafka.Writer Async or RequireNone configurations
-// are rejected. Messages/bytes are borrowed until return. PublishResult preserves
+// are rejected. Keep WriterData alive and immutable through Completion.
+// The adapter copies keys, values and headers before sending. PublishResult preserves
 // per-message facts. Producer deduplication across external calls is host evidence.
 //
 // This package targets producers only; consumers are out of scope.

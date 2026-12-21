@@ -1,77 +1,74 @@
-# Shell release
+# Routery release contract
 
-The common release implementation uses Bash, Git, Make and the standard Go CLI.
-There is no Python release runner or additional Go executable.
+Use Bash, Python 3.9+, Git, Go, golangci-lint and govulncheck v1.11.0.
+Keep test credentials outside the checkout. Never use production credentials.
+Run from clean main with a clean index. Untracked files stay local.
+Record the exact source SHA before running the matrix. Keep logs outside the tree.
 
 ```sh
-make lint
-make test
-make test-integration
-make test-e2e
-make release-patch
-make release-break
-# Optional older source on main:
-make release-patch RELEASE_SOURCE=<full-commit-sha>
-make release-inspect
-make release-resume
-make release-finish
+set -e
+export GIT_ALLOW_PROTOCOL=https:file
+source_sha=$(git -c commit.gpgSign=false -c tag.gpgSign=false -c push.gpgSign=false rev-parse --verify HEAD)
+make release-check
+test "$source_sha" = "$(git -c commit.gpgSign=false -c tag.gpgSign=false -c push.gpgSign=false rev-parse --verify HEAD)"
+make release RELEASE_SOURCE="$source_sha"
 ```
 
-The caller must be on local `main` with a clean tracked/index state. Untracked
-files are preserved and excluded. Source defaults to HEAD; an explicit full SHA
-must be an ancestor of local main. Origin must have exactly one push destination
-and an existing main that can fast-forward to the selected source. An older
-source cannot rewind remote main. The caller's branch, HEAD, files and tags remain
-unchanged throughout the transaction.
+The operator verifies the source matrix before invoking release. The order is
+modules, lint, test, test-integration, test-e2e, test-live, vuln, cover, fuzz, bench.
+Review registered names, tags, Go JSON events and exit codes per module.
+A skip, missing test, failed command or unavailable vulnerability database
+blocks acceptance. Budget for a second live run on the candidate. Check
+the tagged inventory for suites with no tests before accepting empty groups.
 
-Versions come from remote root tags. Patch increments patch; break increments
-minor before v1. A breaking transition from v1 to v2 is blocked until an import-path
-migration is implemented. The selected source's `make modules` discovers
-all modules without a separate publication inventory. Root tags
-use `vX.Y.Z`; nested module tags use their directory prefix.
+Break increments the highest stable remote root minor before v1 and requires
+a tracked docs/releases/VERSION/NOTICE.md for that version in source.
+Use make release-patch for a patch. Both accept a full SHA on main.
+The only network destination is https://github.com/skosovsky/routery.git.
+Canonical SSH spelling maps to HTTPS in memory. Local absolute bare paths
+are for fixtures. Multiple destinations, rewrites, non-fast-forward main,
+tag collisions and invalid module paths stop preparation.
 
-The release runs the selected source's lint, fresh unit tests,
-integration tests and e2e tests sequentially in an independent checkout.
-It updates internal requirements to the new version and removes internal development
-replacements only there. Only go.mod/go.sum files may change in the release commit.
-A failed prerequisite, source gate, preparation or candidate identity check prevents push.
-
-After displaying the source, candidate, destination and exact refs for confirmation,
-one atomic push publishes:
-
-- source SHA to `refs/heads/main`, keeping its development replacements;
-- candidate SHA to the exact root/module release tags, with prepared manifests.
-
-There is no force, broad `--tags`, or non-atomic fallback. Remote main is rechecked
-before push; a concurrent incompatible update rejects publication. Remote tags must
-match exact candidate identities. Remote main must equal source or contain it in
-its history. Publication completes after these remote-ref checks; no consumer
-installation or proxy polling runs after push. Artifact and consumer checks remain
-ordinary Go integration/e2e tests in the source gate.
+The isolated checkout pins internal requirements and removes development
+replacements. Only module manifests and sums may change. A private file
+proxy serves future modules to an external consumer with GOWORK=off.
+Public dependencies retain checksum verification. The candidate runs the
+whole matrix. Compare source, candidate, NOTICE, destination and every ref
+before typing y. Declining retains the candidate. One unsigned atomic push
+updates main to source and lightweight tags VERSION and DIR/VERSION to
+candidate. Caller refs remain unchanged.
 
 ## Recovery
 
-Format-3 plain-text records live under `library-releases/active` in the Git common
-directory. They retain destination, branch, observed remote main, source, candidate,
-version, phase and publication status. Records are never evaluated as shell code.
-A local lock prevents concurrent releases; after process termination, verify the
-process is gone before manually removing a stale lock.
+Inspect .git/library-releases/active in the common directory. The record
+stores source, candidate, kind, version, receiver, modules, module-paths,
+refs, phase, status and the passed proof with target logs. Never edit it.
+Use make release-inspect after interruption. Resolve unknown, partial or
+conflicting delivery before proceeding. Verify the remote refs independently.
+If main advanced to source after an attempt but no tags are visible, inspect
+reports partial and resume stops. If main already equalled source immediately
+before the attempt, absent tags mean none.
+Use make release-resume for the same transaction only. Missing proof requires
+a new run before delivery. Changed proof or stale version blocks delivery.
+The live-passed receipt binds a successful live run to the same candidate,
+modules and refs even when a later check fails. A missing live receipt
+requires a new live run if the complete proof is also missing. Use make release-finish only for
+verified complete delivery. History stays under library-releases/history.
+Before any push attempt, make release-abandon archives a failed preparation
+only if initial main is unchanged and all proposed tags are absent. Correct
+the source and start again. Preserve existing locks until ownership is known.
 
-`inspect` refreshes remote observations. `resume` reuses the same version and
-candidate; unknown results require inspection first. A lost response after push is
-resolved by reading refs. Later forward movement of remote main is acceptable if
-source ancestry is verified; a different tag is always a collision. Recovery never
-rewinds main or overwrites/deletes a tag. `finish` archives only a verified release.
+The E2E step includes the isolated Prompty consumer whenever
+`integration/prompty` is selected. This applies to both source and candidate.
+The fixture under `testdata/prompty-consumer` has its own manifest for host
+dependencies and gets no release tag. A skip or failure there blocks the gate.
+Use `make test-prompty-consumer` for a focused rerun.
 
-Historical records remain untouched. An active record under an older release state
-directory, or an unsupported record format, blocks new publication: finish/recover
-it using its original tooling revision before using the new script.
+Archive ownership follows the nearest tracked go.mod, including modules
+outside the release list. Ordinary testdata files remain in their parent
+module. A nested consumer module and its files stay outside that archive.
 
-## Verification
-
-Go tests in `internal/infratest` exercise the common protocol against disposable bare
-repositories, including nested modules outside `ext/`. Ordinary tests check the
-protocol; e2e tests check current module artifacts and consumer composition.
-These tests never publish to the production remote. CI runs the same four gates.
-Routery module paths must match `github.com/skosovsky/routery` plus their relative
-directories; all nine discovered modules are part of publication.
+The consumer gate copies its manifest and sums outside the checkout,
+matches the root requirement to the adapter's selected release requirement
+and runs discovery and race tests with the temporary manifest in read-only
+mode. An empty consumer suite fails. Both checked-in manifests stay intact.

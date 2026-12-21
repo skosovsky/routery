@@ -21,6 +21,15 @@ const unavailableHintFailure hintFailure = 1
 
 func TestHTTPHintDefersActualDispatchBeyondDeadline(t *testing.T) {
 	t.Parallel()
+	for _, uncertainty := range []time.Duration{0, 2 * time.Second} {
+		t.Run(uncertainty.String(), func(t *testing.T) {
+			t.Parallel()
+			checkDeferredDispatch(t, uncertainty)
+		})
+	}
+}
+func checkDeferredDispatch(t *testing.T, uncertainty time.Duration) {
+	t.Helper()
 	// Arrange.
 	now := time.Unix(100, 0)
 	var calls atomic.Int32
@@ -75,7 +84,7 @@ func TestHTTPHintDefersActualDispatchBeyondDeadline(t *testing.T) {
 				return attempt.ScheduleInput{}, failure.Err
 			}
 			hint, hintErr := RetryAfterHint(statusFailure.Response.Header, HintClock{
-				ReceivedAt: now, Source: "provider-reference", Reference: "receipt-clock",
+				ReceivedAt: now, Uncertainty: uncertainty, Source: "provider-reference", Reference: "receipt-clock",
 			})
 			return attempt.ScheduleInput{Backoff: time.Second, Hint: hint}, hintErr
 		},
@@ -103,7 +112,7 @@ func TestHTTPHintDefersActualDispatchBeyondDeadline(t *testing.T) {
 		t.Fatalf("error=%v calls=%d decision=%+v", runErr, calls.Load(), outcome.Decision)
 	}
 	if outcome.Failure == nil || outcome.Failure.Event.Outcome != attempt.Unknown ||
-		!outcome.Decision.NotBefore.Equal(now.Add(30*time.Second)) {
+		!outcome.Decision.NotBefore.Equal(now.Add(30*time.Second+uncertainty)) {
 		t.Fatal("HTTP hint inferred outcome or lost original not-before")
 	}
 }

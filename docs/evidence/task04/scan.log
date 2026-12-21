@@ -1,0 +1,600 @@
+[root source]
+$ govulncheck -show=version,traces,verbose ./...
+exit=0
+
+Go: go1.27.5
+Scanner: govulncheck@v1.11.0
+DB: https://vuln.go.dev
+DB updated: 2026-12-16 21:59:06 +0000 UTC
+
+Fetching vulnerabilities from the database...
+
+Checking the code against the vulnerabilities...
+
+The package pattern matched the following 10 root packages:
+  github.com/skosovsky/routery/internal/ownership
+  github.com/skosovsky/routery
+  github.com/skosovsky/routery/internal/infratest
+  github.com/skosovsky/routery/observability
+  github.com/skosovsky/routery/policy
+  github.com/skosovsky/routery/policy/attempt
+  github.com/skosovsky/routery/policy/quota
+  github.com/skosovsky/routery/policy/execution
+  github.com/skosovsky/routery/policy/model
+  github.com/skosovsky/routery/policy/quota/quotatest
+Govulncheck scanned the following 1 modules and the go1.27.5 standard library:
+  github.com/skosovsky/routery
+
+No vulnerabilities found.
+
+[root test]
+$ govulncheck -test -show=version,traces,verbose ./...
+exit=0
+
+Go: go1.27.5
+Scanner: govulncheck@v1.11.0
+DB: https://vuln.go.dev
+DB updated: 2026-12-16 21:59:06 +0000 UTC
+
+Fetching vulnerabilities from the database...
+
+Checking the code against the vulnerabilities...
+
+The package pattern matched the following 31 root packages:
+  github.com/skosovsky/routery/internal/ownership
+  github.com/skosovsky/routery
+  github.com/skosovsky/routery/internal/infratest
+  github.com/skosovsky/routery/observability
+  github.com/skosovsky/routery/policy
+  github.com/skosovsky/routery/policy/attempt
+  github.com/skosovsky/routery/policy/quota
+  github.com/skosovsky/routery/policy/execution
+  github.com/skosovsky/routery/policy/model
+  github.com/skosovsky/routery/policy/quota/quotatest
+  github.com/skosovsky/routery
+  github.com/skosovsky/routery_test
+  github.com/skosovsky/routery.test
+  github.com/skosovsky/routery/internal/infratest_test
+  github.com/skosovsky/routery/internal/infratest.test
+  github.com/skosovsky/routery/observability
+  github.com/skosovsky/routery/observability_test
+  github.com/skosovsky/routery/observability.test
+  github.com/skosovsky/routery/policy
+  github.com/skosovsky/routery/policy.test
+  github.com/skosovsky/routery/policy/attempt
+  github.com/skosovsky/routery/policy/attempt.test
+  github.com/skosovsky/routery/policy/execution
+  github.com/skosovsky/routery/policy/execution_test
+  github.com/skosovsky/routery/policy/execution.test
+  github.com/skosovsky/routery/policy/model
+  github.com/skosovsky/routery/policy/model.test
+  github.com/skosovsky/routery/policy/quota
+  github.com/skosovsky/routery/policy/quota.test
+  github.com/skosovsky/routery/policy/quota/quotatest_test
+  github.com/skosovsky/routery/policy/quota/quotatest.test
+Govulncheck scanned the following 1 modules and the go1.27.5 standard library:
+  github.com/skosovsky/routery
+
+No vulnerabilities found.
+
+[grpc source]
+$ govulncheck -show=version,traces,verbose ./...
+exit=0
+
+Go: go1.27.5
+Scanner: govulncheck@v1.11.0
+DB: https://vuln.go.dev
+DB updated: 2026-12-16 21:59:06 +0000 UTC
+
+Fetching vulnerabilities from the database...
+
+Checking the code against the vulnerabilities...
+
+The package pattern matched the following root package:
+  github.com/skosovsky/routery/ext/grpc
+Govulncheck scanned the following 9 modules and the go1.27.5 standard library:
+  github.com/skosovsky/routery/ext/grpc
+  ../..
+  ../..
+  golang.org/x/net@v0.65.0
+  golang.org/x/sys@v0.51.0
+  golang.org/x/text@v0.45.0
+  google.golang.org/genproto/googleapis/rpc@v0.0.0-20260928230214-8a89bd6388cc
+  google.golang.org/grpc@v1.84.0
+  google.golang.org/protobuf@v1.36.12
+
+No vulnerabilities found.
+
+[grpc test]
+$ govulncheck -test -show=version,traces,verbose ./...
+exit=0
+
+Go: go1.27.5
+Scanner: govulncheck@v1.11.0
+DB: https://vuln.go.dev
+DB updated: 2026-12-16 21:59:06 +0000 UTC
+
+Fetching vulnerabilities from the database...
+
+Checking the code against the vulnerabilities...
+
+The package pattern matched the following 4 root packages:
+  github.com/skosovsky/routery/ext/grpc
+  github.com/skosovsky/routery/ext/grpc
+  github.com/skosovsky/routery/ext/grpc_test
+  github.com/skosovsky/routery/ext/grpc.test
+Govulncheck scanned the following 9 modules and the go1.27.5 standard library:
+  github.com/skosovsky/routery/ext/grpc
+  ../..
+  ../..
+  golang.org/x/net@v0.65.0
+  golang.org/x/sys@v0.51.0
+  golang.org/x/text@v0.45.0
+  google.golang.org/genproto/googleapis/rpc@v0.0.0-20260928230214-8a89bd6388cc
+  google.golang.org/grpc@v1.84.0
+  google.golang.org/protobuf@v1.36.12
+
+No vulnerabilities found.
+
+[http source]
+$ govulncheck -show=version,traces,verbose ./...
+exit=0
+
+Go: go1.27.5
+Scanner: govulncheck@v1.11.0
+DB: https://vuln.go.dev
+DB updated: 2026-12-16 21:59:06 +0000 UTC
+
+Fetching vulnerabilities from the database...
+
+Checking the code against the vulnerabilities...
+
+The package pattern matched the following root package:
+  github.com/skosovsky/routery/ext/http
+Govulncheck scanned the following 3 modules and the go1.27.5 standard library:
+  github.com/skosovsky/routery/ext/http
+  ../..
+  ../..
+
+No vulnerabilities found.
+
+[http test]
+$ govulncheck -test -show=version,traces,verbose ./...
+exit=0
+
+Go: go1.27.5
+Scanner: govulncheck@v1.11.0
+DB: https://vuln.go.dev
+DB updated: 2026-12-16 21:59:06 +0000 UTC
+
+Fetching vulnerabilities from the database...
+
+Checking the code against the vulnerabilities...
+
+The package pattern matched the following 4 root packages:
+  github.com/skosovsky/routery/ext/http
+  github.com/skosovsky/routery/ext/http
+  github.com/skosovsky/routery/ext/http_test
+  github.com/skosovsky/routery/ext/http.test
+Govulncheck scanned the following 3 modules and the go1.27.5 standard library:
+  github.com/skosovsky/routery/ext/http
+  ../..
+  ../..
+
+No vulnerabilities found.
+
+[kafka source]
+$ govulncheck -show=version,traces,verbose ./...
+exit=0
+
+Go: go1.27.5
+Scanner: govulncheck@v1.11.0
+DB: https://vuln.go.dev
+DB updated: 2026-12-16 21:59:06 +0000 UTC
+
+Fetching vulnerabilities from the database...
+
+Checking the code against the vulnerabilities...
+
+The package pattern matched the following root package:
+  github.com/skosovsky/routery/ext/kafka
+Govulncheck scanned the following 6 modules and the go1.27.5 standard library:
+  github.com/skosovsky/routery/ext/kafka
+  ../..
+  ../..
+  github.com/klauspost/compress@v1.21.0
+  github.com/pierrec/lz4/v4@v4.1.33
+  github.com/segmentio/kafka-go@v0.4.51
+
+No vulnerabilities found.
+
+[kafka test]
+$ govulncheck -test -show=version,traces,verbose ./...
+exit=0
+
+Go: go1.27.5
+Scanner: govulncheck@v1.11.0
+DB: https://vuln.go.dev
+DB updated: 2026-12-16 21:59:06 +0000 UTC
+
+Fetching vulnerabilities from the database...
+
+Checking the code against the vulnerabilities...
+
+The package pattern matched the following 4 root packages:
+  github.com/skosovsky/routery/ext/kafka
+  github.com/skosovsky/routery/ext/kafka
+  github.com/skosovsky/routery/ext/kafka_test
+  github.com/skosovsky/routery/ext/kafka.test
+Govulncheck scanned the following 6 modules and the go1.27.5 standard library:
+  github.com/skosovsky/routery/ext/kafka
+  ../..
+  ../..
+  github.com/klauspost/compress@v1.21.0
+  github.com/pierrec/lz4/v4@v4.1.33
+  github.com/segmentio/kafka-go@v0.4.51
+
+No vulnerabilities found.
+
+[mongo source]
+$ govulncheck -show=version,traces,verbose ./...
+exit=0
+
+Go: go1.27.5
+Scanner: govulncheck@v1.11.0
+DB: https://vuln.go.dev
+DB updated: 2026-12-16 21:59:06 +0000 UTC
+
+Fetching vulnerabilities from the database...
+
+Checking the code against the vulnerabilities...
+
+The package pattern matched the following root package:
+  github.com/skosovsky/routery/ext/mongo
+Govulncheck scanned the following 13 modules and the go1.27.5 standard library:
+  github.com/skosovsky/routery/ext/mongo
+  ../..
+  ../..
+  github.com/golang/snappy@v1.0.0
+  github.com/klauspost/compress@v1.21.0
+  github.com/montanaflynn/stats@v0.12.7
+  github.com/xdg-go/scram@v1.2.0
+  github.com/xdg-go/stringprep@v1.0.4
+  github.com/youmark/pkcs8@v0.0.0-20240726163527-a2c0da244d78
+  go.mongodb.org/mongo-driver@v1.17.10
+  golang.org/x/crypto@v0.62.0
+  golang.org/x/sync@v0.25.0
+  golang.org/x/text@v0.45.0
+
+No vulnerabilities found.
+
+[mongo test]
+$ govulncheck -test -show=version,traces,verbose ./...
+exit=0
+
+Go: go1.27.5
+Scanner: govulncheck@v1.11.0
+DB: https://vuln.go.dev
+DB updated: 2026-12-16 21:59:06 +0000 UTC
+
+Fetching vulnerabilities from the database...
+
+Checking the code against the vulnerabilities...
+
+The package pattern matched the following 4 root packages:
+  github.com/skosovsky/routery/ext/mongo
+  github.com/skosovsky/routery/ext/mongo
+  github.com/skosovsky/routery/ext/mongo_test
+  github.com/skosovsky/routery/ext/mongo.test
+Govulncheck scanned the following 13 modules and the go1.27.5 standard library:
+  github.com/skosovsky/routery/ext/mongo
+  ../..
+  ../..
+  github.com/golang/snappy@v1.0.0
+  github.com/klauspost/compress@v1.21.0
+  github.com/montanaflynn/stats@v0.12.7
+  github.com/xdg-go/scram@v1.2.0
+  github.com/xdg-go/stringprep@v1.0.4
+  github.com/youmark/pkcs8@v0.0.0-20240726163527-a2c0da244d78
+  go.mongodb.org/mongo-driver@v1.17.10
+  golang.org/x/crypto@v0.62.0
+  golang.org/x/sync@v0.25.0
+  golang.org/x/text@v0.45.0
+
+No vulnerabilities found.
+
+[otel source]
+$ govulncheck -show=version,traces,verbose ./...
+exit=0
+
+Go: go1.27.5
+Scanner: govulncheck@v1.11.0
+DB: https://vuln.go.dev
+DB updated: 2026-12-16 21:59:06 +0000 UTC
+
+Fetching vulnerabilities from the database...
+
+Checking the code against the vulnerabilities...
+
+The package pattern matched the following root package:
+  github.com/skosovsky/routery/ext/otel
+Govulncheck scanned the following 6 modules and the go1.27.5 standard library:
+  github.com/skosovsky/routery/ext/otel
+  ../..
+  ../..
+  github.com/cespare/xxhash/v2@v2.3.0
+  go.opentelemetry.io/otel@v1.47.0
+  go.opentelemetry.io/otel/trace@v1.47.0
+
+No vulnerabilities found.
+
+[otel test]
+$ govulncheck -test -show=version,traces,verbose ./...
+exit=0
+
+Go: go1.27.5
+Scanner: govulncheck@v1.11.0
+DB: https://vuln.go.dev
+DB updated: 2026-12-16 21:59:06 +0000 UTC
+
+Fetching vulnerabilities from the database...
+
+Checking the code against the vulnerabilities...
+
+The package pattern matched the following 4 root packages:
+  github.com/skosovsky/routery/ext/otel
+  github.com/skosovsky/routery/ext/otel
+  github.com/skosovsky/routery/ext/otel_test
+  github.com/skosovsky/routery/ext/otel.test
+Govulncheck scanned the following 14 modules and the go1.27.5 standard library:
+  github.com/skosovsky/routery/ext/otel
+  ../..
+  ../..
+  github.com/cespare/xxhash/v2@v2.3.0
+  github.com/go-logr/logr@v1.4.4
+  github.com/go-logr/stdr@v1.2.2
+  github.com/google/uuid@v1.6.0
+  go.opentelemetry.io/auto/sdk@v1.2.1
+  go.opentelemetry.io/otel@v1.47.0
+  go.opentelemetry.io/otel/log@v1.47.0
+  go.opentelemetry.io/otel/metric@v1.47.0
+  go.opentelemetry.io/otel/sdk@v1.47.0
+  go.opentelemetry.io/otel/trace@v1.47.0
+  golang.org/x/sys@v0.48.0
+
+No vulnerabilities found.
+
+[redis source]
+$ govulncheck -show=version,traces,verbose ./...
+exit=0
+
+Go: go1.27.5
+Scanner: govulncheck@v1.11.0
+DB: https://vuln.go.dev
+DB updated: 2026-12-16 21:59:06 +0000 UTC
+
+Fetching vulnerabilities from the database...
+
+Checking the code against the vulnerabilities...
+
+The package pattern matched the following root package:
+  github.com/skosovsky/routery/ext/redis
+Govulncheck scanned the following 7 modules and the go1.27.5 standard library:
+  github.com/skosovsky/routery/ext/redis
+  ../..
+  ../..
+  github.com/cespare/xxhash/v2@v2.3.0
+  github.com/redis/go-redis/v9@v9.22.0
+  go.uber.org/atomic@v1.12.0
+  golang.org/x/sys@v0.48.0
+
+No vulnerabilities found.
+
+[redis test]
+$ govulncheck -test -show=version,traces,verbose ./...
+exit=0
+
+Go: go1.27.5
+Scanner: govulncheck@v1.11.0
+DB: https://vuln.go.dev
+DB updated: 2026-12-16 21:59:06 +0000 UTC
+
+Fetching vulnerabilities from the database...
+
+Checking the code against the vulnerabilities...
+
+The package pattern matched the following 4 root packages:
+  github.com/skosovsky/routery/ext/redis
+  github.com/skosovsky/routery/ext/redis
+  github.com/skosovsky/routery/ext/redis_test
+  github.com/skosovsky/routery/ext/redis.test
+Govulncheck scanned the following 9 modules and the go1.27.5 standard library:
+  github.com/skosovsky/routery/ext/redis
+  ../..
+  ../..
+  github.com/alicebob/miniredis/v2@v2.39.0
+  github.com/cespare/xxhash/v2@v2.3.0
+  github.com/redis/go-redis/v9@v9.22.0
+  github.com/yuin/gopher-lua@v1.1.2
+  go.uber.org/atomic@v1.12.0
+  golang.org/x/sys@v0.48.0
+
+No vulnerabilities found.
+
+[s3 source]
+$ govulncheck -show=version,traces,verbose ./...
+exit=0
+
+Go: go1.27.5
+Scanner: govulncheck@v1.11.0
+DB: https://vuln.go.dev
+DB updated: 2026-12-16 21:59:06 +0000 UTC
+
+Fetching vulnerabilities from the database...
+
+Checking the code against the vulnerabilities...
+
+The package pattern matched the following root package:
+  github.com/skosovsky/routery/ext/s3
+Govulncheck scanned the following 14 modules and the go1.27.5 standard library:
+  github.com/skosovsky/routery/ext/s3
+  ../..
+  ../..
+  github.com/aws/aws-sdk-go-v2@v1.47.1
+  github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream@v1.7.20
+  github.com/aws/aws-sdk-go-v2/internal/configsources@v1.5.4
+  github.com/aws/aws-sdk-go-v2/internal/endpoints/v2@v2.8.4
+  github.com/aws/aws-sdk-go-v2/internal/v4a@v1.5.4
+  github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding@v1.13.19
+  github.com/aws/aws-sdk-go-v2/service/internal/checksum@v1.11.5
+  github.com/aws/aws-sdk-go-v2/service/internal/presigned-url@v1.14.4
+  github.com/aws/aws-sdk-go-v2/service/internal/s3shared@v1.20.4
+  github.com/aws/aws-sdk-go-v2/service/s3@v1.114.0
+  github.com/aws/smithy-go@v1.28.2
+
+No vulnerabilities found.
+
+[s3 test]
+$ govulncheck -test -show=version,traces,verbose ./...
+exit=0
+
+Go: go1.27.5
+Scanner: govulncheck@v1.11.0
+DB: https://vuln.go.dev
+DB updated: 2026-12-16 21:59:06 +0000 UTC
+
+Fetching vulnerabilities from the database...
+
+Checking the code against the vulnerabilities...
+
+The package pattern matched the following 4 root packages:
+  github.com/skosovsky/routery/ext/s3
+  github.com/skosovsky/routery/ext/s3
+  github.com/skosovsky/routery/ext/s3_test
+  github.com/skosovsky/routery/ext/s3.test
+Govulncheck scanned the following 14 modules and the go1.27.5 standard library:
+  github.com/skosovsky/routery/ext/s3
+  ../..
+  ../..
+  github.com/aws/aws-sdk-go-v2@v1.47.1
+  github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream@v1.7.20
+  github.com/aws/aws-sdk-go-v2/internal/configsources@v1.5.4
+  github.com/aws/aws-sdk-go-v2/internal/endpoints/v2@v2.8.4
+  github.com/aws/aws-sdk-go-v2/internal/v4a@v1.5.4
+  github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding@v1.13.19
+  github.com/aws/aws-sdk-go-v2/service/internal/checksum@v1.11.5
+  github.com/aws/aws-sdk-go-v2/service/internal/presigned-url@v1.14.4
+  github.com/aws/aws-sdk-go-v2/service/internal/s3shared@v1.20.4
+  github.com/aws/aws-sdk-go-v2/service/s3@v1.114.0
+  github.com/aws/smithy-go@v1.28.2
+
+No vulnerabilities found.
+
+[sql source]
+$ govulncheck -show=version,traces,verbose ./...
+exit=0
+
+Go: go1.27.5
+Scanner: govulncheck@v1.11.0
+DB: https://vuln.go.dev
+DB updated: 2026-12-16 21:59:06 +0000 UTC
+
+Fetching vulnerabilities from the database...
+
+Checking the code against the vulnerabilities...
+
+The package pattern matched the following root package:
+  github.com/skosovsky/routery/ext/sql
+Govulncheck scanned the following 3 modules and the go1.27.5 standard library:
+  github.com/skosovsky/routery/ext/sql
+  ../..
+  ../..
+
+No vulnerabilities found.
+
+[sql test]
+$ govulncheck -test -show=version,traces,verbose ./...
+exit=0
+
+Go: go1.27.5
+Scanner: govulncheck@v1.11.0
+DB: https://vuln.go.dev
+DB updated: 2026-12-16 21:59:06 +0000 UTC
+
+Fetching vulnerabilities from the database...
+
+Checking the code against the vulnerabilities...
+
+The package pattern matched the following 3 root packages:
+  github.com/skosovsky/routery/ext/sql
+  github.com/skosovsky/routery/ext/sql
+  github.com/skosovsky/routery/ext/sql.test
+Govulncheck scanned the following 3 modules and the go1.27.5 standard library:
+  github.com/skosovsky/routery/ext/sql
+  ../..
+  ../..
+
+No vulnerabilities found.
+
+[consumer binary]
+$ govulncheck -mode=binary -show=version,verbose <retained-fixture-binary>
+exit=0
+
+Scanner: govulncheck@v1.11.0
+DB: https://vuln.go.dev
+DB updated: 2026-12-16 21:59:06 +0000 UTC
+
+Scanning your binary for known vulnerabilities...
+
+Fetching vulnerabilities from the database...
+
+Checking the binary against the vulnerabilities...
+
+The package pattern matched the following root package:
+  consumer.example/routery
+Govulncheck scanned the following 43 modules and the go1.27.5 standard library:
+  consumer.example/routery@(devel)
+  github.com/aws/aws-sdk-go-v2@v1.47.1
+  github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream@v1.7.20
+  github.com/aws/aws-sdk-go-v2/internal/configsources@v1.5.4
+  github.com/aws/aws-sdk-go-v2/internal/endpoints/v2@v2.8.4
+  github.com/aws/aws-sdk-go-v2/internal/v4a@v1.5.4
+  github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding@v1.13.19
+  github.com/aws/aws-sdk-go-v2/service/internal/checksum@v1.11.5
+  github.com/aws/aws-sdk-go-v2/service/internal/presigned-url@v1.14.4
+  github.com/aws/aws-sdk-go-v2/service/internal/s3shared@v1.20.4
+  github.com/aws/aws-sdk-go-v2/service/s3@v1.114.0
+  github.com/aws/smithy-go@v1.28.2
+  github.com/cespare/xxhash/v2@v2.3.0
+  github.com/golang/snappy@v1.0.0
+  github.com/klauspost/compress@v1.21.0
+  github.com/montanaflynn/stats@v0.12.7
+  github.com/pierrec/lz4/v4@v4.1.33
+  github.com/redis/go-redis/v9@v9.22.0
+  github.com/segmentio/kafka-go@v0.4.51
+  github.com/skosovsky/routery@v0.0.1-infrastructure
+  github.com/skosovsky/routery/ext/grpc@v0.0.1-infrastructure
+  github.com/skosovsky/routery/ext/http@v0.0.1-infrastructure
+  github.com/skosovsky/routery/ext/kafka@v0.0.1-infrastructure
+  github.com/skosovsky/routery/ext/mongo@v0.0.1-infrastructure
+  github.com/skosovsky/routery/ext/otel@v0.0.1-infrastructure
+  github.com/skosovsky/routery/ext/redis@v0.0.1-infrastructure
+  github.com/skosovsky/routery/ext/s3@v0.0.1-infrastructure
+  github.com/skosovsky/routery/ext/sql@v0.0.1-infrastructure
+  github.com/xdg-go/scram@v1.2.0
+  github.com/xdg-go/stringprep@v1.0.4
+  github.com/youmark/pkcs8@v0.0.0-20240726163527-a2c0da244d78
+  go.mongodb.org/mongo-driver@v1.17.10
+  go.opentelemetry.io/otel@v1.47.0
+  go.opentelemetry.io/otel/trace@v1.47.0
+  go.uber.org/atomic@v1.12.0
+  golang.org/x/crypto@v0.62.0
+  golang.org/x/net@v0.65.0
+  golang.org/x/sync@v0.25.0
+  golang.org/x/sys@v0.51.0
+  golang.org/x/text@v0.45.0
+  google.golang.org/genproto/googleapis/rpc@v0.0.0-20260928230214-8a89bd6388cc
+  google.golang.org/grpc@v1.84.0
+  google.golang.org/protobuf@v1.36.12
+
+No vulnerabilities found.

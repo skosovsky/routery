@@ -36,8 +36,8 @@ after Dispatch without resetting its RouteCall metadata or its physical receipt.
 Optional Logging, Metrics and Tracing middleware apply the same canonical result
 validation and preserve owned partial payload, Lifetime and existing route match on
 error. Observer callbacks receive canonical error/action and default shape-only
-payload metadata, not a replacement empty result. They do not close or take over
-the resource; the same caller/composition owner must close it. Observation neither
+payload metadata, not a replacement empty result. On normal return observers leave the resource open.
+As with unobserved results, the same caller/composition owner must close it. Observation neither
 releases a Bulkhead permit nor finalizes an execution Receipt on its own.
 
 Tracing requires an explicit third argument, `AttributeProjection`, or nil for
@@ -49,6 +49,35 @@ Action/Kind/Reason/Match/Err (not payload or ownership); the host must return on
 allowlisted bounded attributes and redact sensitive data. It cannot override the
 reserved `routery.action` attribute. Explicit span names and tracer SDK configuration
 are host-owned and must likewise avoid secrets and high-cardinality labels.
+Tracing writes the canonical action before projected attributes. SDK limits can
+still discard attributes. If a handler or projection panics, the middleware ends
+the span with the same bounded error status and propagates the panic without
+recording its value. When a projection or span termination panics after the
+handler has returned a resource, no caller can receive that result. Tracing
+closes the undelivered Lifetime once, preserving the original panic even if
+cleanup fails. Lifetime.Close runs the remaining registered callbacks if one
+panics. On an ordinary Close the first panic propagates after these callbacks.
+A handler that panics before returning still owns its own
+cleanup. Other host instrumentation controls its own exception policy.
+
+### Invocation and host lifecycle
+
+The OTel adapter ends one invocation span when the handler returns. At that point
+a partial stream may still occupy a bulkhead slot, and actual usage may be unknown.
+In [the lifecycle example](../ext/otel/lifecycle_example_test.go), the application
+owns a separate parent span called `host.lifecycle`. Its child `provider.invocation`
+ends before the stream closes. The host records `owner.closed` after closing the
+Lifetime and inspecting the first settlement. It records `provider.terminal`
+after a late Completed event updates the same receipt. Keep the first settlement
+error even if the second Finish succeeds. Use a single reservation keyed by
+operation and attempt. The example charges one unit on confirmed completion.
+
+Keep the attempt journal independent of trace sampling. Correlate events only
+with IDs that the host explicitly approves. Route descriptors, payloads and
+raw errors stay out of automatic telemetry. The shared observation profile
+belongs to metry. An application can use the adapter without importing metry.
+
+### Resource ownership
 
 Resource extension ownership: query rows and document cursors attach a Lifetime;
 callers close the lifetime, not just the raw resource, to notify routing callbacks.
@@ -245,7 +274,7 @@ Ordering: hard eligibility + required affinity → soft preference/ranking → b
 
 ## Delivery and migration
 
-No compatibility shims are planned. Replace lazy HTTP body mutation with PrepareRequest; attach/close owned results; remove automatic POST/PATCH retries based solely on 503. Use explicit phase, accepted-completion, outcome and replay policy; own nested retries. Pass candidate/scope/freshness data and implement the host quota backend when needed. Release with `make release-break` after all-module lint/race tests. No release, publication or issue closure is authorized by this implementation goal.
+No compatibility shims are planned. Replace lazy HTTP body mutation with PrepareRequest; attach/close owned results; remove automatic POST/PATCH retries based solely on 503. Use explicit phase, accepted-completion, outcome and replay policy; own nested retries. Pass candidate/scope/freshness data and implement the host quota backend when needed. After the full [release matrix](release/runbook.md), use `make release RELEASE_SOURCE=<verified-sha>`. No release, publication or issue closure is authorized by this implementation goal.
 
 ## Adapter composition and retry ownership
 
@@ -320,3 +349,183 @@ releases the map entirely. If nothing expires it does not rebuild. This is expli
 cleanup, with no background goroutines/timers or distributed eviction guarantees.
 Releasing reachable entries/storage allows GC reclamation; it does not promise an
 immediate reduction in process RSS.
+
+## One operation budget across retries
+
+An operation is one host intent with a stable ID. Its physical attempts each
+have a distinct ID. A visible nested dispatch spends another slot on the
+same `attempt.Coordinator`. An execution receipt describes one boundary.
+Quota settlement separately records confirmed usage, including late reports.
+Output committed to a consumer and quota committed to a ledger are distinct
+facts. Neither a successful route nor an HTTP request count proves a charge.
+
+Use one `Sequence.Run` with the same coordinator for retry and fallback.
+Remove outer retry middleware. Disable configurable SDK retries, redirects
+and automatic model substitution when enforcing a strict limit. If a client
+still permits unobservable sends, reject it for that limit. Setting
+`NestedAttemptsKnown=false` only discloses uncertainty. Two nested
+`RetryIf(2)` calls followed by Fallback can call the primary four times
+and the alternate once. Use RetryIf alone for an independent replayable read.
+
+The old check `if err == nil { publish(result.Last.Route.Payload) }` can
+publish a partial response after a failed provider call. Check the outer
+error, then `result.Failure`, `Decision.Action`, `Decision.Reason` and
+`Last.Started`. A Stop with ExecutionReturned ends the dispatch. It cannot
+establish provider success. Require explicit completion before release and
+close every returned Lifetime, including on error. Handle Defer by its
+NotBefore time and Reconcile using the host journal. An error reading a
+returned stream belongs to the consumer after Run returns.
+
+Re-evaluate the earliest deadline at each boundary and after waiting.
+A retry permitted by fresh replay evidence starts no earlier than the
+latest of backoff, scope cooldown and normalized hint plus uncertainty.
+A 30-second Retry-After with two seconds of uncertainty defers account A
+until +32s under a five-second deadline. Account B can keep its own +1s
+backoff. Neither clock authorizes a resend. Parse HTTP dates and reject
+ambiguous headers in the HTTP adapter. Ignore malformed hints only under
+explicit host policy.
+
+### Resume after a period clarification
+
+Persist only an allowed branch, input fingerprint and revision in the
+checkpoint. Check them against trusted host state before reconstructing the
+request. Reload permissions and recalculate tokens, required capabilities,
+residency, retention and task quality. Rebuild required affinity only after
+explicit approval, using host history. Sequence.Next must reselect with
+current facts and issue a fresh physical ID for the same operation.
+Boundary.Fresh calls ValidatePinned before Admit and again before dispatch.
+If eligibility changes, finalize the reservation with NotExecuted when
+proved. Retain an unknown acknowledgment for reconciliation. The host owns
+report arithmetic, approval and durable state.
+
+After publishing a P&L row, stop on interruption unless the consumer has
+acknowledged a reset to a new generation. Keep the original generation visible until a replacement is authorized. Reset alone cannot make an unknown
+effect safe to repeat. Require duplicate permission, fresh access and budget.
+Never append another generation to partial text, JSON or tool calls.
+
+### Decision on multiple model executors
+
+The [Anthropic beta fallback observation](https://github.com/anthropics/anthropic-sdk-go/commit/bb7dc8379e9acf920d865c3a63eedfdbabf8f976)
+in the audit of Go SDK v1.61.0 describes `fallbacks: "default"` and
+`usage.iterations`. One request can involve several models. This is a
+historical observation, with no assumption about current billing.
+The host fixture reserves a confirmed ten-unit bound before dispatch.
+Two verified charges of 3 and 4 settle 7 once. Missing evidence keeps at least 10 reserved. If a confirmed subtotal already exceeds the bound, retain that larger amount and flag the overrun even while other facts are missing.
+Charges of 3 and 9 record all 12 and flag the excess 2 for reconciliation.
+Never add an aggregate to its component iterations or mix units. Treat a
+repeated confirmation ID with identical facts as idempotent and reject
+conflicting facts before changing the ledger.
+
+**Decision for v0.8.0: keep Receipt unchanged.** Reconsider only after two
+independent adapters supply complete verifiable executor identities and
+usage and need the same representation. A synthetic example cannot meet
+that criterion. A future version could add a versioned list keyed by
+operation, attempt and iteration ID with executor identity, unit, amount,
+presence and provenance. Convert a copy offline, marking unavailable history
+unknown. Check unique identities, record counts and totals per unit against
+the original. Reject conflicts before atomic replacement. Keep the original
+copy for rollback and use one reader per deployed schema version.
+
+Run the [independent read and typed results](../policy/execution/sequence_example_test.go),
+[shared fallback limit](../policy/execution/sequence_authorization_test.go),
+[period clarification](../policy/execution/period_test.go) and
+[synthetic usage ledger](../policy/execution/iterations_test.go) with
+`go test ./policy/execution`. The ledger models one immutable report per
+attempt. Missing or incompatible facts require separate host reconciliation.
+
+## Explain one selection
+
+Use Selector.Select for the ordinary decision. SelectWithTrace returns the
+same selection, a separate SelectionTrace and an error. Both paths check
+hard eligibility first, call Rank once per admitted candidate on success
+and never sort. ValidatePinned remains a separate freshness check.
+
+Only the trace is designed for diagnostics. Its row order and zero-based
+indices refer to one frozen candidate list. A row records DomainRejected
+or AffinityRejected with HasScore false, or a finite score (including zero)
+and effective preference. Winner is the winning index or -1. The sole
+eligible candidate wins by availability. Otherwise an active preference
+wins first, then the highest score, then the earliest declaration among
+equal leaders. A failed evaluation returns SelectionFailed with no rows.
+A successful evaluation with no winner retains rejections and distinguishes
+NoEligible from AffinityUnavailable via the returned selection status.
+
+Do not log the selection, raw error, host reasons, keys or session data.
+Publish only approved numeric scores and indices. Map to bounded labels
+in the application if required. Scores are application data and can be
+sensitive. Restrict access to reports accordingly.
+
+The [load and latency examples](../policy/model/ranking_example_test.go)
+use synthetic snapshots. With 0, 2 and 5 active requests, the idle endpoint
+violates the retention rule. The host ranks the remaining endpoints by
+negative active count. It rejects a missing or expired snapshot at 60 seconds.
+Aggregation across processes, freshness and the formula belong to the host.
+
+The latency fixture uses p95 in milliseconds, 100 cold-cache observations
+over five minutes, revision p95-v1. FirstFragment (100/200 ms) and
+FullResponse (900/500 ms) select different replicas. InterFragment measures
+the delay between fragments and Throughput measures tokens per second.
+Neither supplies missing first-fragment data. Compare only like measurements
+from the same regime and revision. This fixture rejects incompatible facts.
+
+## Choose by comparable operation cost
+
+For strict snapshot validation, set
+`model.Config{Policy:"declared", RequireCost:true, Optional:model.RejectOptional}`.
+In Rank also check the expected unit, currency and source. A missing
+required estimate on an otherwise admitted candidate stops selection.
+IgnoreOptional alone permits a missing price even with RequireCost true.
+An expired mandatory descriptor, including a backup, stops selection in
+all modes. Refresh the descriptor and its revision before retrying.
+
+Use `model.MinimumCost` for a different host policy. Supply a CostPolicy
+with the policy ID, whole-operation unit, currency and trusted source, plus
+a task, MinimumQuality and an estimates revision in the evaluation.
+The host computes the complete operation estimate. The selector applies
+the ordinary hard constraints before checking price. Missing, invalid,
+expired and incomparable costs exclude only that candidate, before Rank.
+Only a measured zero is free. The selector never converts rates or
+currencies. It ranks by negative amount inside the eligible affinity group
+and preserves declaration order on ties. Use a distinct policy revision
+when switching strategies and revalidate the pin before dispatch.
+
+A forecast does not reserve quota or establish a charge. The host must
+obtain admission for each physical attempt and reconcile observed charges
+separately, including rejected attempts and unknown outcomes.
+
+See the [strict check and minimum-cost tests](../policy/model/cost_test.go)
+and [report example](../policy/model/cost_example_test.go). Count all
+attempts for the same cohort, then divide total confirmed charges by
+accepted reports. Charges of 1+2 and 3 with one acceptance out of two
+give 6 per acceptance. With no acceptances this ratio is undefined.
+There is no measured alternative here to estimate savings.
+
+### Independent expiry experiment
+
+[The fixed-clock test](../policy/model/expiry_experiment_test.go) expires
+only the primary cost at +5s, primary first-fragment latency at +10s,
+or backup descriptor at +15s. All other facts have fresh revisions.
+The control refreshes the entire snapshot at each of the same times.
+
+| Mode | +5s | +10s | +15s | Invalid admissions | Snapshot failures | Candidates excluded |
+| --- | --- | --- | --- | ---: | ---: | ---: |
+| IgnoreOptional | primary | primary | abort | 0 | 1 | 0 |
+| RejectOptional | abort | abort | abort | 0 | 3 | 0 |
+| MinimumCost | backup | primary | abort | 0 | 1 | 1 |
+| Full refresh, each mode | primary | primary | primary | 0 | 0 | 0 |
+
+IgnoreOptional ranks by declaration order and must never receive stale
+values. RejectOptional requires both metrics. MinimumCost requires only
+comparable cost after the quality gate. An invalid admission means using
+a stale metric, selecting a disallowed winner or selecting on failure.
+A full abort counts once, separately from candidate exclusions.
+
+**Decision for v0.8.0** — keep Config. Independent expiry is reproducible,
+but the fixture establishes no additional need for per-metric policies
+beyond the dedicated strategy. If that need is demonstrated, remove the
+old flags and migrate all callers, rejection reasons, tests and migration
+instructions together in one breaking release.
+
+See the [local dispatch experiments](dispatch-experiments.md) for delayed
+reads, shadow isolation and planning multiple keys. Race.Run queues plans
+up front and chooses a winner. Shadow requires primary-only publication.

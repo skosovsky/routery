@@ -57,7 +57,9 @@ func (ids correlation) attributes() []attribute.KeyValue {
 
 type lifecycleEvidence struct {
 	invocationEnded, ownerOpen, permitHeld, cleanupBounded, completed bool
-	closes, settlements                                               int
+	closes, settlements, charges                                      int
+	journal                                                           []attempt.Identity
+	firstOutcome                                                      attempt.Outcome
 	spans                                                             []sdktrace.ReadOnlySpan
 }
 
@@ -67,8 +69,12 @@ func observeLifecycle(ids correlation) (lifecycleEvidence, error) {
 }
 
 func observeLifecycleWithSettlementFailure(ids correlation, firstFailure error) (lifecycleEvidence, error) {
+	return observeSampledLifecycle(ids, firstFailure, sdktrace.AlwaysSample())
+}
+
+func observeSampledLifecycle(ids correlation, firstFailure error, sampler sdktrace.Sampler) (lifecycleEvidence, error) {
 	exporter := &lifecycleExporter{}
-	provider := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter))
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter), sdktrace.WithSampler(sampler))
 	tracer := provider.Tracer("host-example")
 	ctx, lifecycle := tracer.Start(context.Background(), "host.lifecycle", trace.WithAttributes(ids.attributes()...))
 	evidence := lifecycleEvidence{}
@@ -97,16 +103,26 @@ func observeLifecycleWithSettlementFailure(ids correlation, firstFailure error) 
 	)
 	boundary := execution.Boundary[string, routery.BasicKind, routery.BasicReason, io.ReadCloser]{
 		Fresh: func(context.Context, string) error { return nil },
-		Admit: func(context.Context, string, attempt.Identity) (execution.Admission, error) {
+		Admit: func(_ context.Context, _ string, id attempt.Identity) (execution.Admission, error) {
+			// One reservation per attempt. Only a confirmed completion consumes this unit.
+			charged := false
 			return execution.Admission{
 				Status: quota.Admitted,
 				Finish: func(ctx context.Context, event attempt.Event) error {
+					if event.Identity != id {
+						return errors.New("settlement identity mismatch")
+					}
 					_, bounded := ctx.Deadline()
 					evidence.cleanupBounded = bounded && ctx.Err() == nil
 					evidence.settlements++
 					evidence.completed = event.Outcome == attempt.Completed
 					if evidence.settlements == 1 {
+						evidence.firstOutcome = event.Outcome
 						return errors.Join(ctx.Err(), firstFailure)
+					}
+					if evidence.completed && !charged && ctx.Err() == nil {
+						evidence.charges++
+						charged = true
 					}
 					return ctx.Err()
 				},
@@ -121,6 +137,7 @@ func observeLifecycleWithSettlementFailure(ids correlation, firstFailure error) 
 			if snapshotErr != nil {
 				return result, errors.Join(err, snapshotErr)
 			}
+			evidence.journal = append(evidence.journal, event.Identity)
 			event.Phase = attempt.StreamOpened
 			return result, errors.Join(err, receipt.Record(event))
 		},
@@ -208,12 +225,11 @@ func ExampleTracing_lifecycleCorrelation() {
 		evidence.cleanupBounded,
 		"spans",
 		len(evidence.spans),
-		"error",
-		err,
+		"charges", evidence.charges, "ok", err == nil,
 	)
 	// Output:
 	// invocation-ended true owner-open true permit-held true
-	// closes 1 settlements 2 late-completion true cleanup-bounded true spans 2 error <nil>
+	// closes 1 settlements 2 late-completion true cleanup-bounded true spans 2 charges 1 ok true
 }
 
 func TestLifecycleCorrelationRequiresHostAllowlistAndKeepsOwner(t *testing.T) {
@@ -263,7 +279,8 @@ func TestLifecycleRetainsFirstSettlementFailure(t *testing.T) {
 		firstFailure,
 	)
 	// Assert: later success never hides the earlier failure or repeats cleanup.
-	if !errors.Is(err, firstFailure) || !evidence.completed || evidence.settlements != 2 || evidence.closes != 1 {
+	if !errors.Is(err, firstFailure) || !evidence.completed || evidence.charges != 1 || evidence.settlements != 2 ||
+		evidence.closes != 1 {
 		t.Fatal(evidence, err)
 	}
 	for _, span := range evidence.spans {

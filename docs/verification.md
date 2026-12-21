@@ -1,37 +1,111 @@
 # Repository verification
 
-Make invokes standard Go commands and golangci-lint directly. Modules are discovered
-from go.mod files, excluding hidden directories and vendor. All commands use
-GOWORK=off. There is no aggregate check target or tool version validation target.
+Make uses scripts/check.py for Go discovery, JSON results and scanner checks. Modules are discovered
+from go.mod files, excluding hidden directories, vendor and testdata. All commands use
+GOWORK=off. Use make release-check for the complete sequential matrix.
 
 | Command | Scope |
 |---|---|
 | `make modules` | List all discovered development modules. |
 | `make test` | Fresh ordinary race tests across all modules. |
-| `make test-integration` | Files with integration build tag; execute TestIntegration… functions only. |
-| `make test-e2e` | Files with e2e build tag; execute TestE2E… functions only. |
-| `make test-live` | Files with live build tag; execute TestLive… functions only, including paid calls. |
+| `make test-integration` | Run the integration profile. |
+| `make test-e2e` | Run the isolated Prompty consumer tests and the e2e profile. |
+| `make test-prompty-consumer` | Run the isolated guardy, evaly and flowy consumers under the race detector. |
+| `make test-live` | Run tests selected by the live tag or the TestLive prefix. |
 | `make lint` | Formatting diff and lint without rewriting files. |
 | `make fix` | Go fix, formatting and lint fixes; modifies files. |
 | `make fuzz` | Every discovered fuzz function separately, 30 seconds per function. |
 | `make bench` / `make cover` | Benchmarks / per-module coverage. |
+| `make vuln` | Check govulncheck v1.11.0 and database timestamp, then scan each module. |
 
-Build tags alone do not exclude ordinary test files. Profile targets combine the tag
-with a matching test-name prefix so a module without such tests executes none.
-Use the same convention for new tests; each profile runs directly through Go too:
+Tagged profiles compare the generated Go test registries with the ordinary
+registry. They select newly registered tests even outside TestIntegration,
+TestE2E and TestLive, plus names with the relevant prefix. Logs list ordinary
+exclusions, executions, skips and missing results. A missing or skipped
+result fails the profile. Empty groups still compile. Coverage uses a
+temporary profile. Benchmarks use the integration tag. The fuzz profile compiles every package, runs tests and examples unique to
+the fuzz tag, then checks seeds before each timed campaign.
+
+CI runs lint, unit, integration, e2e and the prompty consumer contracts. The full local release matrix
+also includes live, vulnerability checks, coverage, fuzzing and benchmarks.
+
+## Module resolution
+
+Use Go 1.27.5 or later. New modules and active test manifests use the same
+minimum. Install the same tools as CI in a directory on PATH.
 
 ```sh
-GOWORK=off go test -race -tags=integration -run '^TestIntegration' ./...
-GOWORK=off go test -race -tags=e2e -run '^TestE2E' ./...
+go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
+go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
 ```
 
-Recipes use tools from PATH and explicitly propagate command failures.
-Tool versions are pinned in CI, not enforced by Make. CI and source release gates
-run lint, fresh unit tests, integration and e2e sequentially.
+Run the first pass in a clean source copy. Keep the development replacements for
+the local core. Set `EVIDENCE` to an absolute output directory outside the copy.
+Save the lists before checking archives separately in a consumer with no replacements.
+
+```sh
+set -e
+export GOWORK=off
+for module in $(make modules); do
+  (
+    cd "$module"
+    out="$EVIDENCE/standalone/$module"
+    mkdir -p "$out"
+    go mod tidy -diff
+    go mod verify
+    go list -m all > "$out/modules.txt"
+    go mod graph > "$out/graph.txt"
+    go list -deps -f '{{.ImportPath}}{{with .Module}}{{"\t"}}{{.Path}}{{"\t"}}{{.Version}}{{end}}' ./... > "$out/packages.txt"
+    go list -deps -test -f '{{.ImportPath}}{{with .Module}}{{"\t"}}{{.Path}}{{"\t"}}{{.Version}}{{end}}' ./... > "$out/packages-with-tests.txt"
+    go vet ./...
+  )
+done
+make lint
+make test
+make test-integration
+make test-e2e
+make fuzz
+```
+
+Check workspace resolution independently in a second copy. Run
+`export GOWORK="$PWD/go.work"`, then `go list -m all` at the root and
+`go list -deps -test ./...` and `go test -race -count=1 ./...` inside each module.
+Compare manifests and checksums before and after each pass. Workspace version
+selection can mask an older requirement in a single adapter.
+
+For gRPC, Kafka and MongoDB, check the selected `golang.org/x/net` version
+(v0.65.0 or later). Kafka and MongoDB also require github.com/klauspost/compress
+v1.21.0 or later. Use `go mod why -m` to distinguish a package import from a
+graph-only dependency. For the latter, record the parent edge in `go mod graph`.
+See the [dependency ledger](evidence/task04/dependencies.tsv) and
+[Go 1.27.5 scan comparison](evidence/task04/README.md).
+
+## Consumer vulnerability check
+
+Scan packages from each standalone module and record the database timestamp and
+traces. Run the test-package pass separately.
+
+```sh
+govulncheck -show=version,traces ./...
+govulncheck -test -show=version,traces ./...
+```
+
+The service owner rebuilds the executable with the service's release build
+tags, target platform and resolved dependencies, then records its build
+metadata and scan output. The archive fixture covers its own executable.
+
+```sh
+go version -m "$binary"
+govulncheck -mode=binary -show=version "$binary"
+```
+
+Binary mode checks linked symbols. Use source mode on the service's own entry
+points for call paths.
 
 ## Project content
 
-The root module and eight `ext/*` adapter modules share the same automatic inventory.
+The root module, eight `ext/*` adapters and `integration/prompty` share one automatic inventory.
+Run `make test-e2e` without a MODULES filter so the consumer can resolve every adapter.
 `internal/infratest` is a test-only package in the root module; it adds no production
 dependencies or separate publication module. It checks Make discovery, failure
 propagation, exact fuzz selectors, profile selection and the Bash release protocol
@@ -45,12 +119,16 @@ and builds and runs a consumer. It needs network access for third-party dependen
 Modules without matching profile tests legitimately report no tests; HTTP/Redis
 integration and HTTP/consumer e2e must execute their selected functions.
 
-No external database, Docker daemon, Python interpreter, PDF runtime or paid service
-is required by these profiles. Git, Bash, Make, Go and a C toolchain for the race
+Install Python 3.9+, govulncheck v1.11.0 and golangci-lint.
+Git, Bash, Make, Go and a C toolchain for the race
 detector are required. Failed prerequisites fail the selected tests, never skip them.
-The live target follows the common convention; routery currently has no live tests.
+The live profile also selects `ext/http.TestLiveBody` by name. This ordinary
+unit test uses an in-memory transport to check that an open response holds
+a bulkhead slot. It makes no provider call. Passing it gives no evidence of
+live provider compatibility. Check the inventory for external calls before
+running this profile with credentials.
 
-CI pins Go 1.27.2 and golangci-lint 2.14.0, caches every module's go.sum and runs
+CI pins Go 1.27.5 and golangci-lint 2.16.0, caches every module's go.sum and runs
 `go mod download` in every discovered module. Unlike `download all`, this does not
 fetch the test dependency graph of third-party modules or require adding its sums. It runs the four gates sequentially on Linux.
 The regular .golangci.yml groups routery imports and retains common lint rules;
@@ -59,14 +137,11 @@ ragy-specific type and path exclusions are removed.
 Performance measurements, fuzz campaigns and paid provider calls remain separate.
 Historical reports retain the commands used when their results were recorded.
 
-## Infrastructure reference
+The release tooling and fixture tests adapt the shared Flowy implementation
+under [its MIT license](../scripts/LICENSE.flowy).
 
-Makefile and Bash release follow ragy commit
-`91e3ff2cdc87c49b5ad9d1cf0afa23d35832521e`. Routery uses Go 1.27.2 to match the reference and its
-current manifests and does not carry ragy's PDF runtime. The former Python
-consumer/fuzz checks and standalone fuzz shell entrypoint are replaced by Go
-contract tests and the standard Make recipes. Historical reports preserve their
-original commands; use this document for current verification.
+The October 2026 reports below refer to the earlier ragy reference at
+`91e3ff2cdc87c49b5ad9d1cf0afa23d35832521e`.
 
 ## Initial verification record — Go 1.27.1, 2026-10-09
 
@@ -130,3 +205,16 @@ all nine modules. The Make/release contract suite passed on both platforms.
 The source/candidate atomic-push contract also passed separately on macOS with
 system Bash 3.2.57. Local workspace module discovery passed with the updated
 go.work. No production release, commit or push was performed.
+
+## Installed consumers
+
+Use independent GOWORK=off consumers without replacements. The released
+baseline is v0.7.3 for the root and eight ext modules. The candidate
+uses the same sources as the checkout plus integration/prompty, packaged
+under a local test version for all ten modules. Resolve candidate Routery
+paths only from the prepared proxy into a new module cache. Preload
+third-party modules separately and keep their download area free of
+Routery artifacts. A missing nested archive must fail with no public
+fallback. Check exact versions and origins, both the module graph and
+compiled test dependencies, then execute the consumer. A successful build
+alone does not establish live application behavior.

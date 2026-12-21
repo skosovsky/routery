@@ -29,6 +29,10 @@ const (
 	DataPolicyMismatch
 	QualityMissing
 	QualityTooLow
+	CostMissing
+	CostInvalid
+	CostExpired
+	CostIncomparable
 )
 
 // Metric identifies distinct latency/performance estimates.

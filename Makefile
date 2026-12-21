@@ -1,67 +1,41 @@
 export GOWORK := off
-MODULES := $(sort $(patsubst ./%,%,$(shell find . -type d \( -name '.*' ! -name '.' -o -name vendor \) -prune -o -type f -name go.mod -exec dirname {} \;)))
+export GIT_ALLOW_PROTOCOL := https:file
+MODULES := $(sort $(patsubst ./%,%,$(shell find . -type d \( -name '.*' ! -name '.' -o -name vendor -o -name testdata \) -prune -o -type f -name go.mod -exec dirname {} \;)))
 
 .PHONY: test test-integration test-e2e test-live cover bench fuzz
 .PHONY: lint fix modules
-.PHONY: release-patch release-break release-inspect release-resume release-finish
+.PHONY: test-prompty-consumer
+.PHONY: release-patch release release-inspect release-resume release-finish release-abandon release-check vuln
 
-# Run fresh unit tests with the race detector.
-test:
+export RELEASE_SOURCE
+CHECK := $(CURDIR)/scripts/check.py
+
+test test-integration test-e2e test-live bench cover fuzz:
 	@for module in $(MODULES); do \
-		printf '\n[test] %s\n' "$$module"; \
-		(cd "$$module" && go test -race -count=1 ./...) || exit $$?; \
+		printf '\n[%s] %s\n' '$@' "$$module"; \
+		(cd "$$module" && python3 "$(CHECK)" "$(if $(filter test,$@),unit,$(patsubst test-%,%,$@))") || exit $$?; \
 	done
 
-# Run integration tests (integration tag, TestIntegration prefix).
-test-integration:
-	@for module in $(MODULES); do \
-		printf '\n[integration] %s\n' "$$module"; \
-		(cd "$$module" && go test -race -count=1 -timeout=30m -tags=integration -run='^TestIntegration' ./...) || exit $$?; \
+vuln:
+	@rc=0; for module in $(MODULES); do \
+		printf '\n[vuln] %s\n' "$$module"; \
+		(cd "$$module" && python3 "$(CHECK)" vuln) || rc=$$?; \
+	done; exit $$rc
+
+release-check:
+	@for target in modules lint test test-integration test-e2e test-live vuln cover fuzz bench; do \
+		$(MAKE) "$$target" || exit $$?; \
 	done
 
-# Run end-to-end tests (e2e tag, TestE2E prefix).
-test-e2e:
-	@for module in $(MODULES); do \
-		printf '\n[e2e] %s\n' "$$module"; \
-		(cd "$$module" && go test -race -count=1 -timeout=30m -tags=e2e -run='^TestE2E' ./...) || exit $$?; \
-	done
+ifneq ($(filter integration/prompty,$(MODULES)),)
+test-e2e: test-prompty-consumer
+endif
 
-# Run live-provider tests; may incur API charges.
-test-live:
-	@for module in $(MODULES); do \
-		printf '\n[live] %s\n' "$$module"; \
-		(cd "$$module" && go test -race -count=1 -tags=live -run='^TestLive' ./...) || exit $$?; \
-	done
+test-prompty-consumer:
+	cd testdata/prompty-consumer && python3 "$(CHECK)" consumer
 
-# Write coverage.out and print coverage for each module.
-cover:
-	@for module in $(MODULES); do \
-		printf '\n[cover] %s\n' "$$module"; \
-		(cd "$$module" && go test -count=1 -coverprofile=coverage.out ./... && go tool cover -func=coverage.out) || exit $$?; \
-	done
-
-# Run benchmarks with allocation statistics.
-bench:
-	@for module in $(MODULES); do \
-		printf '\n[bench] %s\n' "$$module"; \
-		(cd "$$module" && go test -run='^$$' -bench=. -benchmem ./...) || exit $$?; \
-	done
-
-# Fuzz each discovered target for 30 seconds.
-fuzz:
-	@for module in $(MODULES); do \
-		printf '\n[fuzz] %s\n' "$$module"; \
-		(cd "$$module" || exit $$?; \
-			packages=$$(go list -tags=fuzz ./...) || exit $$?; \
-			for package in $$packages; do \
-				names=$$(go test -tags=fuzz -list='^Fuzz' "$$package") || exit $$?; \
-				printf '%s\n' "$$names" | while IFS= read -r name; do \
-					case "$$name" in Fuzz*) ;; *) continue;; esac; \
-					case "$$name" in *[[:space:]]*) continue;; esac; \
-					go test -tags=fuzz -run='^$$' -fuzz="^$${name}$$" -fuzztime=30s -timeout=90s "$$package" || exit $$?; \
-				done || exit $$?; \
-			done) || exit $$?; \
-	done
+release-abandon:
+	@./scripts/release.sh abandon
 
 # Check formatting and lint without modifying files.
 lint:
@@ -84,11 +58,11 @@ modules:
 
 # Prepare and publish the next patch release after confirmation.
 release-patch:
-	@./scripts/release.sh patch '$(RELEASE_SOURCE)'
+	@./scripts/release.sh patch "$$RELEASE_SOURCE"
 
 # Prepare a breaking release; v2+ requires an import-path migration.
-release-break:
-	@./scripts/release.sh break '$(RELEASE_SOURCE)'
+release:
+	@./scripts/release.sh break "$$RELEASE_SOURCE"
 
 # Inspect the saved release and remote refs.
 release-inspect:

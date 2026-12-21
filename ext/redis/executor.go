@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 
 	"github.com/redis/go-redis/v9"
 
@@ -13,6 +14,8 @@ import (
 const errorPrefix = "routery/ext/redis"
 
 // CommandInvoker executes a command through a caller-owned Redis client and returns its handle.
+// Any non-nil handle must be ready for Err, even if the invocation also failed.
+// The handler preserves both errors and skips scanning on either failure.
 type CommandInvoker[Req any] func(ctx context.Context, req Req) (redis.Cmder, error)
 
 // ScanResult maps a successful command to the response type after [redis.Cmder.Err] is nil.
@@ -32,20 +35,8 @@ func NewRouteHandler[Req any, Res any](
 
 	return func(call routery.RouteCall[Req]) (routery.BasicRouteResult[Res], error) {
 		cmd, err := invoker(call.Context, call.Request)
-		if err != nil {
-			return routery.AbortResult[routery.BasicKind, routery.BasicReason, Res](), err
-		}
-		if cmd == nil {
-			return routery.AbortResult[routery.BasicKind, routery.BasicReason, Res](),
-				configError("command invoker returned nil command")
-		}
-
-		cmdErr := cmd.Err()
-		if errors.Is(cmdErr, redis.Nil) {
-			return routery.AbortResult[routery.BasicKind, routery.BasicReason, Res](), redis.Nil
-		}
-		if cmdErr != nil {
-			return routery.AbortResult[routery.BasicKind, routery.BasicReason, Res](), cmdErr
+		if failure := commandFailure(cmd, err); failure != nil {
+			return routery.AbortResult[routery.BasicKind, routery.BasicReason, Res](), failure
 		}
 
 		result, scanErr := scan(call.Context, cmd)
@@ -68,6 +59,25 @@ func NewStringRouteHandler[Req any](
 		}
 		return sc.Result()
 	})
+}
+
+func commandFailure(cmd redis.Cmder, invocation error) error {
+	handle := reflect.ValueOf(cmd)
+	if cmd == nil || (handle.Kind() == reflect.Pointer && handle.IsNil()) {
+		if invocation != nil {
+			return invocation
+		}
+		return configError("command invoker returned nil command")
+	}
+	cause := cmd.Err()
+	if invocation == nil {
+		return cause
+	}
+	v := reflect.ValueOf(cause)
+	if cause == nil || (v.Comparable() && v.Equal(reflect.ValueOf(invocation))) {
+		return invocation
+	}
+	return errors.Join(invocation, cause)
 }
 
 func configError(detail string) error {

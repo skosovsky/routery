@@ -40,7 +40,7 @@ func TestSequenceConsumerResetDoesNotReplaceReplayEvidence(t *testing.T) {
 					}
 					event.Phase = attempt.Terminal
 					if calls == 1 {
-						visible = "partial generation zero"
+						visible = "P&L row 1, generation zero"
 						event.Committed = true
 						return routery.BasicHandled(
 								visible,
@@ -49,17 +49,14 @@ func TestSequenceConsumerResetDoesNotReplaceReplayEvidence(t *testing.T) {
 								receipt.Record(event),
 							)
 					}
-					visible = "replacement generation one"
+					generation++
+					visible = "P&L row 1, generation one"
 					event.Outcome = attempt.Completed
 					return routery.BasicHandled(visible), receipt.Record(event)
 				},
 			}
 			sequence.Replay = func(Failure[failureClass]) (attempt.Replay, error) {
-				if scenario.reset && generation == 0 {
-					// Controlled host handshake completed before ResetProtocol becomes true.
-					generation++
-					visible = ""
-				}
+				// Acknowledgement authorizes replacement only after all checks pass.
 				return attempt.Replay{Retryable: true, Replayable: true,
 					ResetProtocol: scenario.reset, SafeDuplicate: scenario.duplicate}, nil
 			}
@@ -87,7 +84,10 @@ func assertSequenceReset(
 	if err != nil || !original.Committed || original.Outcome != attempt.Unknown {
 		t.Fatal("reset rewrote original execution facts")
 	}
-	if calls == 2 && (generation != 1 || visible != "replacement generation one" ||
+	if calls == 1 && (generation != 0 || visible != "P&L row 1, generation zero") {
+		t.Fatal("unapproved generation change")
+	}
+	if calls == 2 && (generation != 1 || visible != "P&L row 1, generation one" ||
 		len(result.Trace) != 2 || result.Trace[0].Identity == result.Trace[1].Identity) {
 		t.Fatal("replacement mixed generations or recycled physical identity")
 	}

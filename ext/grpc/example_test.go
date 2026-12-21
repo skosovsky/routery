@@ -5,6 +5,9 @@ import (
 	"errors"
 	"fmt"
 
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+
 	"github.com/skosovsky/routery"
 	routerygrpc "github.com/skosovsky/routery/ext/grpc"
 )
@@ -36,4 +39,21 @@ func ExampleNewUnaryRouteHandler_withRetryIf() {
 	}
 	fmt.Println(outcome.Payload)
 	// Output: 42
+}
+
+// WithDisableRetry leaves transparent retries enabled. The interceptor
+// controls stream creation only. Receive failures belong to the caller.
+func ExampleRetryStreamInterceptor() {
+	options := []grpc.DialOption{
+		grpc.WithDisableRetry(),
+		grpc.WithStreamInterceptor(routerygrpc.RetryStreamInterceptor(routerygrpc.InterceptorOptions{Attempts: 1})),
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+	}
+	// This local example does not dial until an RPC starts.
+	conn, err := grpc.NewClient("passthrough:///127.0.0.1:0", options...)
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(conn.Close())
+	// Output: <nil>
 }

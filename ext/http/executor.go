@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	stdhttp "net/http"
+	"sync/atomic"
 	"time"
 
 	"github.com/skosovsky/routery"
@@ -75,17 +76,28 @@ func NewRouteHandler(
 			return routery.AbortResult[routery.BasicKind, routery.BasicReason, *stdhttp.Response](), err
 		}
 
-		response, executeErr := client.Do(attemptRequest)
+		body := new(ownedBody)
+		response, executeErr := doAttempt(client, attemptRequest, body)
 		if executeErr != nil {
-			if response != nil && response.Body != nil {
-				_ = response.Body.Close()
-			}
-
 			return routery.AbortResult[routery.BasicKind, routery.BasicReason, *stdhttp.Response](), executeErr
 		}
 
-		life := routery.NewLifetime(response.Body.Close)
-		response.Body = &ownedBody{ReadCloser: response.Body, life: life}
+		body.ReadCloser = response.Body
+		if body.timed != nil {
+			body.ReadCloser = body.timed.ReadCloser
+		}
+		history, _ := call.Context.Value(historyKey{}).(*discardHistory)
+		life := routery.NewLifetime(func() error { return body.closeClient(history) })
+		body.life = life
+		if history != nil {
+			life.OnClose(func() {
+				var done completedError
+				done.bodies = []io.ReadCloser{body, identifiedReader(response, body.ReadCloser)}
+				done.visited = []*stdhttp.Response{response}
+				history.completed(&done)
+			})
+		}
+		response.Body = body
 		if response.StatusCode < stdhttp.StatusOK || response.StatusCode >= stdhttp.StatusMultipleChoices {
 			result := routery.AbortResult[routery.BasicKind, routery.BasicReason, *stdhttp.Response]()
 			result.Lifetime = life
@@ -100,6 +112,115 @@ func NewRouteHandler(
 		result.Lifetime = life
 		return result, nil
 	}
+}
+
+// A single Client.Do can make several synchronous calls to RoundTrip.
+// Capture each stream before net/http can close it, including failures
+// parsing Location or recreating the body before CheckRedirect.
+type attemptTransport struct {
+	stdhttp.RoundTripper
+
+	history  *discardHistory
+	last     *stdhttp.Response
+	raw      io.ReadCloser
+	timeout  bool
+	observer *timedBody
+}
+
+// Client.Timeout wraps the body after RoundTrip. Capture that wrapper
+// before the underlying Close can clear the response field, even if the
+// client never reaches CheckRedirect. This adds no second close path.
+type timedBody struct {
+	io.ReadCloser
+
+	response *stdhttp.Response
+	outer    io.ReadCloser
+	released *atomic.Bool
+}
+
+func (b *timedBody) Close() error {
+	if b.response != nil {
+		b.outer = b.response.Body
+	} else if b.released.Load() {
+		return nil
+	}
+	return b.ReadCloser.Close()
+}
+
+func (t *attemptTransport) RoundTrip(req *stdhttp.Request) (*stdhttp.Response, error) {
+	t.recordClosed()
+	resp, err := t.RoundTripper.RoundTrip(req)
+	if err == nil && resp != nil {
+		// Match net/http's empty-body fallback, with a distinct pointer per
+		// response so CheckRedirect copies remain identifiable after Close.
+		// Leave invalid positive lengths to the client's own validation.
+		if resp.Body == nil && (resp.ContentLength <= 0 || req.Method == stdhttp.MethodHead) {
+			resp.Body = &struct {
+				io.ReadCloser
+				io.WriterTo
+			}{stdhttp.NoBody, stdhttp.NoBody}
+		}
+		t.last, t.raw = resp, resp.Body
+		if t.timeout && resp.Body != nil {
+			t.observer = &timedBody{ReadCloser: resp.Body, response: resp, outer: nil, released: nil}
+			resp.Body = t.observer
+		}
+	}
+	return resp, err
+}
+
+// Preserve the legacy cancellation path used by Client.Timeout for
+// custom transports. The underlying transport is immutable during Do.
+func (t *attemptTransport) CancelRequest(req *stdhttp.Request) {
+	if c, ok := t.RoundTripper.(interface{ CancelRequest(*stdhttp.Request) }); ok {
+		c.CancelRequest(req)
+	}
+}
+
+func (t *attemptTransport) recordClosed() {
+	if t.last == nil {
+		return
+	}
+	var done completedError
+	done.visited = []*stdhttp.Response{t.last}
+	done.bodies = []io.ReadCloser{identifiedReader(t.last, t.raw)}
+	if t.observer != nil {
+		done.bodies = append(done.bodies, t.observer.outer)
+	}
+	t.history.completed(&done)
+	t.last, t.raw, t.observer = nil, nil, nil
+}
+
+func doAttempt(client *stdhttp.Client, req *stdhttp.Request, body *ownedBody) (*stdhttp.Response, error) {
+	history, _ := req.Context().Value(historyKey{}).(*discardHistory)
+	if history == nil && client.Timeout <= 0 {
+		return client.Do(req)
+	}
+	local := *client
+	base := local.Transport
+	if base == nil {
+		base = stdhttp.DefaultTransport
+	}
+	track := &attemptTransport{
+		RoundTripper: base,
+		history:      history,
+		last:         nil,
+		raw:          nil,
+		timeout:      local.Timeout > 0,
+		observer:     nil,
+	}
+	local.Transport = track
+	resp, err := local.Do(req)
+	if err != nil {
+		track.recordClosed()
+	} else if track.observer != nil {
+		// Ownership passed to the caller. Stop observing before publication.
+		track.observer.response = nil
+		track.observer.outer = resp.Body
+		track.observer.released = &body.released
+		body.timed = track.observer
+	}
+	return resp, err
 }
 
 func applyOptions(handlerOptions []Option) options {
@@ -209,7 +330,32 @@ func readAllLimited(body io.Reader, maxReplayBodyBytes int64) ([]byte, error) {
 type ownedBody struct {
 	io.ReadCloser
 
-	life *routery.Lifetime
+	life     *routery.Lifetime
+	released atomic.Bool
+	timed    *timedBody
+}
+
+// Keep raw identity for joint cleanup, but read through the client's
+// timeout wrapper so net/http still classifies deadline errors.
+func (body *ownedBody) Read(p []byte) (int, error) {
+	if body.timed != nil {
+		return body.timed.outer.Read(p)
+	}
+	return body.ReadCloser.Read(p)
+}
+
+func (body *ownedBody) closeClient(history *discardHistory) error {
+	if !body.released.Load() && !history.claimClient(body.ReadCloser) {
+		body.released.Store(true)
+	}
+	if body.timed != nil {
+		// Always stop the client timer, even for a shared reader.
+		return body.timed.outer.Close()
+	}
+	if body.released.Load() {
+		return nil
+	}
+	return body.ReadCloser.Close()
 }
 
 func (body *ownedBody) Close() error {

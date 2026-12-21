@@ -2,13 +2,14 @@
 
 `routery` is a zero-dependency, generic routing and resiliency library for Go.
 
-Requires **Go 1.27.2 or newer**. Install the root module:
+Requires **Go 1.27.5 or newer**. Rebuild and retest each service with the updated toolchain and module graph.
+An existing binary keeps its original dependencies. Install the published root module:
 
 ```sh
-go get github.com/skosovsky/routery@v0.5.0
+go get github.com/skosovsky/routery@v0.7.3
 ```
 
-The published v0.5.0 precedes the task13 changes in this checkout. Select matching
+The published v0.7.3 precedes the v0.8.0 changes in this checkout. Select matching
 released versions for each separately versioned module; workspace `v0.0.0` plus
 local `replace` directives are development configuration, not consumer releases.
 
@@ -23,8 +24,25 @@ local `replace` directives are development configuration, not consumer releases.
 | `github.com/skosovsky/routery/ext/kafka` | Kafka delivery mapping |
 | `github.com/skosovsky/routery/ext/s3` | AWS S3 SDK mapping |
 | `github.com/skosovsky/routery/ext/otel` | Optional OpenTelemetry integration |
+| `github.com/skosovsky/routery/integration/prompty` | [Synchronous invocation and single-use lazy streams](docs/migration.md#prompty-stream-ownership) in v0.8.0 |
 
-Install an adapter explicitly, e.g. `go get github.com/skosovsky/routery/ext/http@v0.5.0`.
+The root and all eight `ext` paths above are available at v0.7.3, including
+`ext/http.NewRoundTripper`. For the published baseline use
+`go get github.com/skosovsky/routery/ext/http@v0.7.3` for HTTP.
+After [v0.8.0](docs/releases/v0.8.0/NOTICE.md) is published, use the same
+version for the root and every selected module. For example, with HTTP and streams:
+
+```sh
+go get github.com/skosovsky/routery@v0.8.0 github.com/skosovsky/routery/ext/http@v0.8.0 github.com/skosovsky/routery/integration/prompty@v0.8.0
+```
+
+The host supplies the operation context, selects one retry owner and closes the
+returned Lifetime even on partial failure. Pass the call context to downstream
+work. Keep retries local to the operation with proven replay safety. Disable
+redirects on both HTTP clients when a second send is forbidden. See the
+[installed consumer comparison](docs/evidence/task15/README.md).
+
+
 Start with this complete core program:
 
 ```go
@@ -86,7 +104,11 @@ Close follows its package contract; outer composition may add ownership hooks. P
 stays alive until its resource closes. Value payloads require no ownership hook.
 HTTP requests with bodies lacking `GetBody` must pass through `PrepareRequest`
 before retry or fan-out; handlers never mutate the original request.
-POST/PATCH retries need an explicit `RetryPolicy` with verified replay evidence.
+POST/PATCH retries need an explicit `RetryPolicy` with verified replay evidence
+for the entire operation. Preserve the original template in `StatusError.Request`.
+Retry a follow-up GET separately. For writes, set `CheckRedirect` to return
+`http.ErrUseLastResponse` on both the outer and leaf clients. Close final
+response bodies, including status errors. See the [HTTP examples](ext/http/example_test.go).
 
 It routes calls shaped as:
 
@@ -287,6 +309,7 @@ depend on neighboring package names, concrete clients, or external libraries.
 - `make test-integration` (HTTP local servers and Redis miniredis)
 - `make test-e2e` (composition and artifact consumer)
 - `make test-live` (reserved for live calls)
+- `make vuln` (govulncheck v1.11.0)
 - `make cover`
 - `make bench`
 - `make fuzz` (separate 30-second campaigns per target)

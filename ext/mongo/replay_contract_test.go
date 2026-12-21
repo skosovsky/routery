@@ -116,3 +116,28 @@ func TestPartialCursorRetainsLifetimeOnError(t *testing.T) {
 		t.Fatal(closeErr)
 	}
 }
+
+func TestCanceledFindLifetime(t *testing.T) {
+	t.Parallel()
+	// Arrange.
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	cursor, err := mongo.NewCursorFromDocuments([]any{map[string]int{"i": 1}}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	api := &fakeFind{cursor: cursor}
+	// Act.
+	result, err := routery.InvokeRouteHandler(ctx, FindRequest{}, NewFindRouteHandler(api))
+	if err != nil || result.Lifetime == nil {
+		t.Fatal(result, err)
+	}
+	cancel()
+	closed := 0
+	result.Lifetime.OnClose(func() { closed++ })
+	closeErr := errors.Join(result.Lifetime.Close(), result.Lifetime.Close())
+	// Assert.
+	if api.calls.Load() != 1 || closed != 1 || closeErr != nil || cursor.Next(t.Context()) {
+		t.Fatal(api.calls.Load(), closed, closeErr)
+	}
+}

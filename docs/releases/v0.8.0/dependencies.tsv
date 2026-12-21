@@ -1,0 +1,179 @@
+module	path	task04	source	packages_with_tests	update	deprecated	retracted	decision
+.	github.com/skosovsky/routery	main	main	37				local source, release together at v0.8.0
+ext/grpc	cel.dev/expr	v0.25.2	v0.25.3	0	v0.27.0			graph only, selected by parent
+ext/grpc	cloud.google.com/go/auth	v0.20.0		0				removed by parent upgrade
+ext/grpc	cloud.google.com/go/compute/metadata	v0.9.0	v0.10.0	0				graph only, selected by parent
+ext/grpc	github.com/GoogleCloudPlatform/opentelemetry-operations-go/detectors/gcp	v1.34.0	v1.38.0	0	v1.39.0	Use go.opentelemetry.io/contrib/detectors/gcp instead.		graph only, selected by parent
+ext/grpc	github.com/cespare/xxhash/v2	v2.3.0	v2.3.0	0				graph only, selected by parent
+ext/grpc	github.com/cncf/xds/go	v0.0.0-20260202195803-dba9d589def2	v0.0.0-20260202195803-dba9d589def2	0	v0.0.0-20261218164300-4d933fe32d2f			graph only, selected by parent
+ext/grpc	github.com/envoyproxy/go-control-plane	v0.14.0	v0.14.0	0	v0.15.0			graph only, selected by parent
+ext/grpc	github.com/envoyproxy/go-control-plane/envoy	v1.37.0	v1.40.1-0.20261014170222-9c4befd3c419	0				graph only, selected by parent
+ext/grpc	github.com/envoyproxy/go-control-plane/ratelimit	v0.1.0	v0.1.0	0				graph only, selected by parent
+ext/grpc	github.com/envoyproxy/protoc-gen-validate	v1.3.3	v1.3.3	0	v1.3.4			graph only, selected by parent
+ext/grpc	github.com/felixge/httpsnoop	v1.1.0		0				removed by parent upgrade
+ext/grpc	github.com/go-jose/go-jose/v4	v4.1.4	v4.1.5	0	v4.1.9			graph only, selected by parent
+ext/grpc	github.com/go-logr/logr	v1.4.3	v1.4.4	0				graph only, selected by parent
+ext/grpc	github.com/go-logr/stdr	v1.2.2	v1.2.2	0				graph only, selected by parent
+ext/grpc	github.com/golang/glog	v1.2.5	v1.2.5	0				graph only, selected by parent
+ext/grpc	github.com/golang/protobuf	v1.5.4	v1.5.4	0		Use the "google.golang.org/protobuf" module instead.		graph only, selected by parent
+ext/grpc	github.com/google/go-cmp	v0.7.0	v0.7.0	0				graph only, selected by parent
+ext/grpc	github.com/google/s2a-go	v0.1.9		0				removed by parent upgrade
+ext/grpc	github.com/google/uuid	v1.6.0	v1.6.0	0				graph only, selected by parent
+ext/grpc	github.com/googleapis/enterprise-certificate-proxy	v0.3.15		0				removed by parent upgrade
+ext/grpc	github.com/googleapis/gax-go/v2	v2.22.0		0				removed by parent upgrade
+ext/grpc	github.com/planetscale/vtprotobuf	v0.6.1-0.20240319094008-0393e58bdf10	v0.6.1-0.20240319094008-0393e58bdf10	0				graph only, selected by parent
+ext/grpc	github.com/skosovsky/routery	v0.0.0	v0.0.0	3				local source, release together at v0.8.0
+ext/grpc	github.com/skosovsky/routery/ext/grpc	main	main	4				local source, release together at v0.8.0
+ext/grpc	github.com/spiffe/go-spiffe/v2	v2.8.1	v2.8.2	0	v2.11.0			graph only, selected by parent
+ext/grpc	go.opentelemetry.io/auto/sdk	v1.2.1	v1.2.1	0	v1.2.2			graph only, selected by parent
+ext/grpc	go.opentelemetry.io/contrib/detectors/gcp	v1.44.0	v1.46.0	0	v1.48.0			graph only, selected by parent
+ext/grpc	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp	v0.69.0		0				removed by parent upgrade
+ext/grpc	go.opentelemetry.io/otel	v1.44.0	v1.47.0	0	v1.48.0			graph only, selected by parent
+ext/grpc	go.opentelemetry.io/otel/log		v1.47.0	0	v1.48.0			graph only, selected by parent
+ext/grpc	go.opentelemetry.io/otel/metric	v1.44.0	v1.47.0	0	v1.48.0			graph only, selected by parent
+ext/grpc	go.opentelemetry.io/otel/sdk	v1.44.0	v1.47.0	0	v1.48.0			graph only, selected by parent
+ext/grpc	go.opentelemetry.io/otel/sdk/metric	v1.44.0	v1.47.0	0	v1.48.0			graph only, selected by parent
+ext/grpc	go.opentelemetry.io/otel/trace	v1.44.0	v1.47.0	0	v1.48.0			graph only, selected by parent
+ext/grpc	golang.org/x/crypto	v0.61.0	v0.61.0	0	v0.62.0			graph only, selected by parent
+ext/grpc	golang.org/x/mod	v0.43.0	v0.43.0	0	v0.44.0			graph only, selected by parent
+ext/grpc	golang.org/x/net	v0.65.0	v0.65.0	8				selected
+ext/grpc	golang.org/x/oauth2	v0.36.0	v0.37.0	0	v0.38.0			graph only, selected by parent
+ext/grpc	golang.org/x/sync	v0.25.0	v0.25.0	0				graph only, selected by parent
+ext/grpc	golang.org/x/sys	v0.51.0	v0.51.0	1				selected
+ext/grpc	golang.org/x/term	v0.49.0	v0.49.0	0				graph only, selected by parent
+ext/grpc	golang.org/x/text	v0.45.0	v0.45.0	4				selected
+ext/grpc	golang.org/x/tools	v0.53.0	v0.53.0	0	v0.54.0			graph only, selected by parent
+ext/grpc	gonum.org/v1/gonum	v0.17.0	v0.17.0	0	v0.18.0			graph only, selected by parent
+ext/grpc	google.golang.org/api	v0.278.0		0				removed by parent upgrade
+ext/grpc	google.golang.org/genproto/googleapis/api	v0.0.0-20260706201446-f0a921348800	v0.0.0-20260921155816-b14227669459	0	v0.0.0-20261214173527-5f09e1c32006			graph only, selected by parent
+ext/grpc	google.golang.org/genproto/googleapis/rpc	v0.0.0-20260928230214-8a89bd6388cc	v0.0.0-20261214173527-5f09e1c32006	1				selected
+ext/grpc	google.golang.org/grpc	v1.84.0	v1.86.0	67				selected
+ext/grpc	google.golang.org/protobuf	v1.36.12	v1.36.12	33				selected
+ext/http	github.com/skosovsky/routery	v0.0.0	v0.0.0	5				local source, release together at v0.8.0
+ext/http	github.com/skosovsky/routery/ext/http	main	main	4				local source, release together at v0.8.0
+ext/kafka	github.com/davecgh/go-spew	v1.1.1	v1.1.1	0				graph only, selected by parent
+ext/kafka	github.com/klauspost/compress	v1.21.0	v1.21.0	14				selected
+ext/kafka	github.com/pierrec/lz4/v4	v4.1.33	v4.2.0	5				selected
+ext/kafka	github.com/pmezard/go-difflib	v1.0.0	v1.0.0	0				graph only, selected by parent
+ext/kafka	github.com/segmentio/kafka-go	v0.4.51	v0.4.51	49				selected
+ext/kafka	github.com/skosovsky/routery	v0.0.0	v0.0.0	3				local source, release together at v0.8.0
+ext/kafka	github.com/skosovsky/routery/ext/kafka	main	main	4				local source, release together at v0.8.0
+ext/kafka	github.com/stretchr/objx	v0.5.3	v0.5.3	0	v0.9.0			graph only, selected by parent
+ext/kafka	github.com/stretchr/testify	v1.12.1	v1.12.1	0				graph only, selected by parent
+ext/kafka	github.com/xdg-go/pbkdf2	v1.0.0	v1.0.0	0				graph only, selected by parent
+ext/kafka	github.com/xdg-go/scram	v1.2.0	v1.4.1	0				graph only, selected by parent
+ext/kafka	github.com/xdg-go/stringprep	v1.0.4	v1.0.5	0				graph only, selected by parent
+ext/kafka	go.yaml.in/yaml/v3	v3.0.5	v3.0.5	0	v3.0.6			graph only, selected by parent
+ext/kafka	golang.org/x/crypto	v0.61.0	v0.61.0	0	v0.62.0			graph only, selected by parent
+ext/kafka	golang.org/x/net	v0.65.0	v0.65.0	0				graph only, selected by parent
+ext/kafka	golang.org/x/sys	v0.51.0	v0.51.0	0				graph only, selected by parent
+ext/kafka	golang.org/x/term	v0.49.0	v0.49.0	0				graph only, selected by parent
+ext/kafka	golang.org/x/text	v0.45.0	v0.45.0	0				graph only, selected by parent
+ext/kafka	gopkg.in/yaml.v3	v3.0.1	v3.0.1	0				graph only, selected by parent
+ext/mongo	github.com/davecgh/go-spew	v1.1.1	v1.1.1	0				graph only, selected by parent
+ext/mongo	github.com/golang/snappy	v1.0.0	v1.0.0	1				selected
+ext/mongo	github.com/google/go-cmp	v0.7.0	v0.7.0	0				graph only, selected by parent
+ext/mongo	github.com/klauspost/compress	v1.21.0	v1.21.0	9				selected
+ext/mongo	github.com/montanaflynn/stats	v0.12.7	v0.16.1	1				selected
+ext/mongo	github.com/skosovsky/routery	v0.0.0	v0.0.0	3				local source, release together at v0.8.0
+ext/mongo	github.com/skosovsky/routery/ext/mongo	main	main	4				local source, release together at v0.8.0
+ext/mongo	github.com/xdg-go/pbkdf2	v1.0.0	v1.0.0	0				graph only, selected by parent
+ext/mongo	github.com/xdg-go/scram	v1.2.0	v1.4.1	1				selected
+ext/mongo	github.com/xdg-go/stringprep	v1.0.4	v1.0.5	1				selected
+ext/mongo	github.com/youmark/pkcs8	v0.0.0-20240726163527-a2c0da244d78	v0.0.0-20240726163527-a2c0da244d78	1				selected
+ext/mongo	github.com/yuin/goldmark	v1.4.13		0				removed by parent upgrade
+ext/mongo	go.mongodb.org/mongo-driver	v1.17.10	v1.17.10	46		Use go.mongodb.org/mongo-driver/v2 instead.		v2 cannot distinguish unknown transaction state, see task06
+ext/mongo	golang.org/x/crypto	v0.62.0	v0.62.0	3				selected
+ext/mongo	golang.org/x/mod	v0.43.0	v0.43.0	0	v0.44.0			graph only, selected by parent
+ext/mongo	golang.org/x/net	v0.65.0	v0.65.0	0				graph only, selected by parent
+ext/mongo	golang.org/x/sync	v0.25.0	v0.25.0	2				selected
+ext/mongo	golang.org/x/sys	v0.51.0	v0.51.0	0				graph only, selected by parent
+ext/mongo	golang.org/x/term	v0.49.0	v0.49.0	0				graph only, selected by parent
+ext/mongo	golang.org/x/text	v0.45.0	v0.45.0	2				selected
+ext/mongo	golang.org/x/tools	v0.53.0	v0.53.0	0	v0.54.0			graph only, selected by parent
+ext/mongo	golang.org/x/xerrors	v0.0.0-20190717185122-a985d3407aa7		0				removed by parent upgrade
+ext/otel	github.com/cespare/xxhash/v2	v2.3.0	v2.3.0	1				selected
+ext/otel	github.com/davecgh/go-spew	v1.1.1		0				removed by parent upgrade
+ext/otel	github.com/go-logr/logr	v1.4.4	v1.4.4	2				selected
+ext/otel	github.com/go-logr/stdr	v1.2.2	v1.2.2	1				selected
+ext/otel	github.com/google/go-cmp	v0.7.0	v0.7.0	0				graph only, selected by parent
+ext/otel	github.com/google/uuid	v1.6.0	v1.6.0	1				selected
+ext/otel	github.com/kr/pretty	v0.3.1		0				removed by parent upgrade
+ext/otel	github.com/pmezard/go-difflib	v1.0.0		0				removed by parent upgrade
+ext/otel	github.com/rogpeppe/go-internal	v1.14.1		0				removed by parent upgrade
+ext/otel	github.com/skosovsky/routery	v0.0.0	v0.0.0	5				local source, release together at v0.8.0
+ext/otel	github.com/skosovsky/routery/ext/otel	main	main	4				local source, release together at v0.8.0
+ext/otel	github.com/stretchr/testify	v1.12.1	v1.12.1	0				graph only, selected by parent
+ext/otel	go.opentelemetry.io/auto/sdk	v1.2.1	v1.2.2	2				selected
+ext/otel	go.opentelemetry.io/otel	v1.47.0	v1.48.0	15				selected
+ext/otel	go.opentelemetry.io/otel/log	v1.47.0	v1.48.0	2				selected
+ext/otel	go.opentelemetry.io/otel/log/global		v1.48.0	0		Use the equivalent APIs in go.opentelemetry.io/otel. v1.48.0 is the only planned release of this module.		graph only, selected by parent
+ext/otel	go.opentelemetry.io/otel/metric	v1.47.0	v1.48.0	3				selected
+ext/otel	go.opentelemetry.io/otel/sdk	v1.47.0	v1.48.0	8				selected
+ext/otel	go.opentelemetry.io/otel/sdk/metric	v1.47.0	v1.48.0	0				graph only, selected by parent
+ext/otel	go.opentelemetry.io/otel/trace	v1.47.0	v1.48.0	4				selected
+ext/otel	go.uber.org/goleak	v1.3.0	v1.3.0	0				graph only, selected by parent
+ext/otel	go.yaml.in/yaml/v3	v3.0.5	v3.0.6	0				graph only, selected by parent
+ext/otel	golang.org/x/sys	v0.48.0	v0.51.0	1				selected
+ext/otel	gopkg.in/check.v1	v1.0.0-20201130134442-10cb98267c6c		0				removed by parent upgrade
+ext/otel	gopkg.in/yaml.v3	v3.0.1		0				removed by parent upgrade
+ext/redis	github.com/alicebob/miniredis/v2	v2.39.0	v2.41.0	9				selected
+ext/redis	github.com/bsm/ginkgo/v2	v2.12.0	v2.12.0	0				graph only, selected by parent
+ext/redis	github.com/bsm/gomega	v1.27.10	v1.27.10	0				graph only, selected by parent
+ext/redis	github.com/cespare/xxhash/v2	v2.3.0	v2.3.0	1				selected
+ext/redis	github.com/chzyer/logex	v1.1.10	v1.1.10	0	v1.2.1			graph only, selected by parent
+ext/redis	github.com/chzyer/readline	v0.0.0-20180603132655-2972be24d48e	v0.0.0-20180603132655-2972be24d48e	0	v1.5.1			graph only, selected by parent
+ext/redis	github.com/chzyer/test	v0.0.0-20180213035817-a1ea475d72b1	v0.0.0-20180213035817-a1ea475d72b1	0	v1.0.0			graph only, selected by parent
+ext/redis	github.com/klauspost/cpuid/v2	v2.2.10	v2.4.0	0	v2.4.2			graph only, selected by parent
+ext/redis	github.com/redis/go-redis/v9	v9.22.0	v9.24.1	19				selected
+ext/redis	github.com/skosovsky/routery	v0.0.0	v0.0.0	3				local source, release together at v0.8.0
+ext/redis	github.com/skosovsky/routery/ext/redis	main	main	4				local source, release together at v0.8.0
+ext/redis	github.com/stretchr/testify	v1.12.1	v1.12.1	0				graph only, selected by parent
+ext/redis	github.com/yuin/gopher-lua	v1.1.2	v1.1.2	4				selected
+ext/redis	github.com/zeebo/xxh3	v1.1.0	v1.1.0	0	v1.2.1			graph only, selected by parent
+ext/redis	go.uber.org/atomic	v1.12.0	v1.12.0	1				selected
+ext/redis	go.yaml.in/yaml/v3	v3.0.5	v3.0.5	0	v3.0.6			graph only, selected by parent
+ext/redis	golang.org/x/sys	v0.48.0	v0.51.0	1				selected
+ext/s3	github.com/aws/aws-sdk-go-v2	v1.47.1	v1.51.1	22				selected
+ext/s3	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream	v1.7.20	v1.8.1	1				selected
+ext/s3	github.com/aws/aws-sdk-go-v2/internal/configsources	v1.5.4	v1.5.19	1				selected
+ext/s3	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2	v2.8.4	v2.8.19	1				selected
+ext/s3	github.com/aws/aws-sdk-go-v2/internal/v4a	v1.5.4	v1.5.19	3				selected
+ext/s3	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding	v1.13.19	v1.13.31	1				selected
+ext/s3	github.com/aws/aws-sdk-go-v2/service/internal/checksum	v1.11.5	v1.11.20	1				selected
+ext/s3	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url	v1.14.4	v1.14.19	1				selected
+ext/s3	github.com/aws/aws-sdk-go-v2/service/internal/s3shared	v1.20.4	v1.21.1	3				selected
+ext/s3	github.com/aws/aws-sdk-go-v2/service/s3	v1.114.0	v1.119.2	6				selected
+ext/s3	github.com/aws/smithy-go	v1.28.2	v1.31.2	39				selected
+ext/s3	github.com/skosovsky/routery	v0.0.0	v0.0.0	3				local source, release together at v0.8.0
+ext/s3	github.com/skosovsky/routery/ext/s3	main	main	4				local source, release together at v0.8.0
+ext/sql	github.com/skosovsky/routery	v0.0.0	v0.0.0	2				local source, release together at v0.8.0
+ext/sql	github.com/skosovsky/routery/ext/sql	main	main	3				local source, release together at v0.8.0
+integration/prompty	github.com/davecgh/go-spew		v1.1.1	0				graph only, selected by parent
+integration/prompty	github.com/dlclark/regexp2		v1.11.0	0	v1.12.0			graph only, selected by parent
+integration/prompty	github.com/gabriel-vasile/mimetype		v1.4.17	9				selected
+integration/prompty	github.com/go-playground/assert/v2		v2.2.0	0				graph only, selected by parent
+integration/prompty	github.com/go-playground/locales		v0.14.2	2				selected
+integration/prompty	github.com/go-playground/universal-translator		v0.18.2	1				selected
+integration/prompty	github.com/go-playground/validator/v10		v10.30.6	1				selected
+integration/prompty	github.com/kr/pretty		v0.3.1	0				graph only, selected by parent
+integration/prompty	github.com/leodido/go-urn		v1.5.0	2				selected
+integration/prompty	github.com/pmezard/go-difflib		v1.0.0	0				graph only, selected by parent
+integration/prompty	github.com/rogpeppe/go-internal		v1.16.0	0				graph only, selected by parent
+integration/prompty	github.com/santhosh-tekuri/jsonschema/v6		v6.0.3	2				selected
+integration/prompty	github.com/skosovsky/prompty		v0.17.3	5	v0.18.0			minimum tested version 0.17.3, 0.18.0 consumer tested separately, see task08
+integration/prompty	github.com/skosovsky/routery		v0.0.0	2				local source, release together at v0.8.0
+integration/prompty	github.com/skosovsky/routery/integration/prompty		main	3				local source, release together at v0.8.0
+integration/prompty	github.com/stretchr/testify		v1.12.1	0				graph only, selected by parent
+integration/prompty	go.uber.org/goleak		v1.3.0	0				graph only, selected by parent
+integration/prompty	go.yaml.in/yaml/v3		v3.0.5	0	v3.0.6			graph only, selected by parent
+integration/prompty	golang.org/x/crypto		v0.62.0	1				selected
+integration/prompty	golang.org/x/mod		v0.43.0	0	v0.44.0			graph only, selected by parent
+integration/prompty	golang.org/x/net		v0.65.0	0				graph only, selected by parent
+integration/prompty	golang.org/x/sync		v0.25.0	0				graph only, selected by parent
+integration/prompty	golang.org/x/sys		v0.51.0	1				selected
+integration/prompty	golang.org/x/term		v0.49.0	0				graph only, selected by parent
+integration/prompty	golang.org/x/text		v0.45.0	12				selected
+integration/prompty	golang.org/x/tools		v0.53.0	0	v0.54.0			graph only, selected by parent
+integration/prompty	gopkg.in/check.v1		v1.0.0-20201130134442-10cb98267c6c	0				graph only, selected by parent
+integration/prompty	gopkg.in/yaml.v3		v3.0.1	0				graph only, selected by parent

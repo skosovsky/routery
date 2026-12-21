@@ -1,9 +1,16 @@
 # Migration
 
-## v0.5.0 → task13 / next breaking release (unreleased)
+## v0.7.3 → v0.8.0
 
-This checkout contains unreleased correctness and API changes. No version has been
-published by task13. Use matching root/adapter versions after a separate release.
+Start with the [release notice](releases/v0.8.0/NOTICE.md) and the
+[installation instructions](../README.md). Pin the root and each selected
+extension together. The published baseline already includes NewRoundTripper.
+The new stream adapter requires the v0.8.0 release. Check the
+[consumer handoff](evidence/task15/README.md) before replacing host cleanup.
+
+## Historical changes since v0.5.0
+
+These earlier migrations are retained for callers upgrading from older APIs.
 
 | Previous API/behavior | Caller migration |
 | --- | --- |
@@ -287,7 +294,8 @@ exporters remain host responsibilities. No two-argument compatibility path exist
 ### Release authorization
 
 These API and behavioral changes are substantial: after acceptance and separate
-authorization use `make release-break`. `make release-patch` is only for a
+authorization follow the [runbook](release/runbook.md) and use
+`make release RELEASE_SOURCE=<verified-sha>`. `make release-patch` is only for a
 separately delivered minor fix without substantial contract/behavior changes.
 This document does not authorize either command.
 
@@ -318,8 +326,14 @@ BodyFactory, or PreparePutRequest with an explicit buffer limit. Kafka producers
 return PublishResult with original indexed message outcomes on partial failures;
 synchronous broker acknowledgment is a host precondition. See adapter-replay-contracts.md.
 
-RetryIf cancellation after a failed call takes precedence while preserving partial
-results and the provider error via errors.Join. Successful calls retain success.
+For RetryIf, Fallback and PredicateFallback check HasPayload and Lifetime
+independently on failure. A veto, exhausted attempts or cancellation before
+discard can leave a partial result for you to close. A failed cleanup retains
+that result and reports both errors. After successful discard the executor
+owns cleanup. Cancellation then yields an empty abort, including during backoff.
+Use errors.Is for both causes. Do not read or close a discarded response
+through an embedded StatusError. Success remains success. Chain and table
+fallthrough retain the last Next reason without its discarded owner or payload.
 
 ## Routing correctness break
 
@@ -346,3 +360,155 @@ even when dispatch failed, then inspect Receipt settlement errors separately and
 Receipt.Reconcile with stable identity when the host policy permits. Public contracts
 for execution authorization, adapter replay and routing topology are the final breaking
 APIs from tasks09–11; no legacy wrapper, order mode or implicit rebind is provided.
+
+## Reverse HTTP adapter in v0.8.0
+
+Use response fields instead of pointer identity. NewRoundTripper returns a
+shallow copy, even for a sole StatusError. Close the returned Body once on
+every path. The handler's cleanup can still refer to its original Body.
+Headers and existing trailer maps are shared. Clone before mutating headers
+and inspect declared trailers after reading to EOF. After an interrupted
+read, close promptly to release Bulkhead capacity.
+
+## Client retry settings
+
+- gRPC 1.86.0. Use `grpc.WithDisableRetry()` when Routery owns configured
+  retries. Transparent retries remain possible. Set an opening predicate
+  only when the entire operation permits another opening. After success,
+  handle `RecvMsg` failures in the consuming protocol. `CloseSend` only
+  closes the send side.
+- go-redis 9.24.1. Set `MaxRetries: -1` on a standalone Client to disable
+  ordinary command retries. For a ClusterClient, set both `MaxRetries: -1`
+  and `MaxRedirects: -1` to disable the node and cluster retry loops. Zero
+  selects the cluster default. The caller must then handle redirects and
+  transient cluster errors. Check Ring and failover settings separately.
+  Set `DialerRetries: 1` on the standalone client for one dial per series. A custom
+  dialer can still have its own retry loop. Check refused connections and
+  the deadline again when upgrading from 9.22. The handler now preserves
+  command errors that wrap or join `redis.Nil`. Return a completed command
+  or nil from CommandInvoker. If the invocation and the command both fail,
+  the handler preserves both causes and skips the scan. Use `errors.Is` for a miss
+  and check for cancellation or read failure before falling back.
+- S3 1.119.2. Set `Retryer: aws.NopRetryer{}` on the client, prepare a
+  fresh reader for each allowed PutObject attempt and supply evidence
+  before repeating a write. Close GetObject bodies even after read errors.
+
+See the [local attempt measurements](evidence/task05/README.md).
+
+### Storage retries and partial results
+
+- MongoDB stays on v1.17.10. Set `options.Client().SetRetryReads(false).SetRetryWrites(false)` when the host owns attempts. A session wrapper must expose a usable ClientSession with a known inactive state before RetryPolicy can consult evidence. An active TransactionalRequest always vetoes replay. Close any Find lifetime even after cancellation or a partial error.
+- Kafka writers need `MaxAttempts: 1`, `Async: false` and an acknowledgement mode such as `kafka.RequireAll` for one synchronous writer attempt. Inspect each MessageResult by index before rebuilding a batch. Keep WriterData alive and immutable through Completion even if WriteMessages returned on cancellation.
+- Count database/sql driver calls separately. A DB operation can replace a bad connection on driver.ErrBadConn inside one handler invocation. DefaultRetryPolicy refuses transactional failures. Check Rows.Err after iteration and close the result lifetime to return the routing slot.
+
+See the [local adapter checks](evidence/task06/README.md) for the MongoDB v2 decision and observed counts.
+
+### One OpenTelemetry SDK per application
+
+Inject a tracer from the same application-owned provider into flowy and Routery.
+Supply that provider to prompty. If metry is present, pass the existing SDK to
+`metry.FromSDK`. Closing the borrowing wrapper leaves the SDK usable. The host
+flushes and shuts down its provider once after all users and lifetimes finish.
+
+Pass nil to Tracing for the default projection. A custom projection can add
+bounded, approved values. It cannot replace `routery.action`. Do not project raw
+errors, matches or payloads. Report stream closure and quota reconciliation
+in the host after the invocation ends. Keep an independent journal of attempts,
+including when the sampler drops every span. Map provider outcomes explicitly
+to metry statuses and carry presence separately from token counts.
+
+See [the lifecycle example](../ext/otel/lifecycle_example_test.go) and
+[the shared SDK checks](evidence/task07/README.md).
+
+## Prompty stream ownership
+
+Import `github.com/skosovsky/routery/integration/prompty` as `adapter`.
+The module targets prompty v0.17.3. The same ownership contract applies to
+v0.18.0, where `Stream.Close` also requests cancellation without waiting.
+The core and other adapters have no dependency on prompty.
+
+Pass a configured `prompty.Invoker` to `adapter.Execute`. It receives the
+original request and route context. On success, the payload is the provider
+response. Check `OutcomeCompleted` **before** extracting text. Refusal and
+incomplete responses can contain text. On failure, use `errors.As` to
+recover the partial response from `*adapter.ExecuteError`. A missing response
+without an error or a missing stream produces `adapter.ErrMissingResult`.
+
+Replace a bare stream payload or `NewLifetime(stream.Close)` with
+[`adapter.ExecuteStream(invoker, prompty.StreamNative)`](../integration/prompty/example_test.go).
+Forward the requested mode explicitly. After success defer
+`result.Lifetime.Close()` outside the consumer, even if you might skip reading.
+The stream inherits the route deadline and values through a child context.
+Choose one consumption path per invocation.
+
+* Range over `result.Payload.Events()`. Iteration starts the source.
+  A break or return ends ownership after the iterator unwinds. Check the final
+  `Status()` for state, error, stop reason, identity, response outcome and usage.
+  The stream begins in `StreamCreated` and enters `StreamRunning` on iteration.
+  Terminal states are `StreamCompleted`, `StreamFailed` and `StreamCanceled`.
+  A completed stream can carry a refusal or incomplete provider outcome.
+  A lazy failure after dispatch cannot trigger Routery's invocation retry.
+* Call `result.Payload.Consume(func(open adapter.Open) error { ... })` for a
+  synchronous consumer requiring a raw stream. Call `open()` once immediately
+  before guardy's ConsumeTextStream, or inside evaly's StreamingTarget.Open.
+  Call Open synchronously within the callback. Each consumer needs a fresh
+  route invocation. After successful transfer the
+  consumer must close the raw stream on every path, including early rejection,
+  and may iterate at most once. Never retain the handle, start background
+  consumption, or return before cleanup. If Open is never called the adapter
+  closes the prepared stream. Consume returns the consumer error. Read Status
+  separately even if delivery fails. Application policy controls text release.
+
+Repeated consumption returns `prompty.ErrStreamConsumed`. Use `Cancel()` from
+callbacks to signal cancellation. Only call the waiting `Close()` from outside
+the iterator, consumer, CloseTransport and lifetime callbacks. Before reading,
+Close prevents dispatch. During consumption the bulkhead permit remains held
+until the iterator or synchronous callback returns, including deferred cleanup.
+A non-cooperative source can hold the permit indefinitely after cancellation.
+
+The prompty maintainer approved migrating `examples/host_dispatch` after
+the adapter is released. Replace the example's local `OwnStream` bridge
+with the routed payload and its lifetime at that point.
+
+Run `make test-prompty-consumer` for the isolated consumer checks.
+See the [verification results](evidence/task08/README.md).
+
+## Decision diagnostics
+
+Existing tables and external implementations keep `Build` and `Decide`.
+When diagnostics are needed, call `builder.BuildInspectable()` and check
+its error. Call `decision, path, err := table.DecideWithTrace(input)` once.
+Record the path even when the matcher returns an error. Never repeat a
+Dispatch to compare rules. See [the offline comparison](routing-contracts.md#compare-rules-without-dispatch)
+for deep copies, reason refinement, coverage and selector comparisons.
+
+## Selection diagnostics
+
+Keep `selector.Select(ctx, evaluation, candidates, affinity)` for ordinary
+selection. Remove any second call to Rank used to explain the winner.
+For diagnostics, use the [single-pass trace](execution-contracts.md#explain-one-selection).
+
+```go
+selection, trace, err := selector.SelectWithTrace(ctx, evaluation, candidates, affinity)
+if err != nil {
+    return err
+}
+if selection.Status != policy.Selected {
+    return policy.ErrNoSelection
+}
+recordApprovedReason(trace.Winner, trace.Reason)
+```
+
+The application owns recordApprovedReason and the mapping of approved
+labels. Keep ValidatePinned at the dispatch boundary. Cancellation during
+the last ranking callback now stops selection before returning a winner.
+
+## Comparable estimates
+
+Keep RejectOptional for strict snapshot checks. For a policy allowing
+unpriced alternatives to be excluded, replace manual negative-price
+ranking with [MinimumCost](execution-contracts.md#choose-by-comparable-operation-cost).
+Set both policy references to CostPolicy.Policy, update the estimates
+revision, and supply a task-specific quality floor. Handle CostMissing,
+CostInvalid, CostExpired and CostIncomparable in model.Reason switches.
+NoEligible and AffinityUnavailable both prohibit dispatch.

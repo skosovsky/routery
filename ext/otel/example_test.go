@@ -30,8 +30,8 @@ func ExampleTracing() {
 	)
 	outcome, err := routery.InvokeRouteHandler(context.Background(), 0, handler)
 	cleanupErr := outcome.Lifetime.Close()
-	fmt.Println(outcome.Payload, err == nil && cleanupErr == nil)
-	// Output: 42 true
+	fmt.Println(outcome.HasPayload, err == nil && cleanupErr == nil)
+	// Output: true true
 }
 
 type discardExporter struct{}

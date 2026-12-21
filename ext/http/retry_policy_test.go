@@ -390,7 +390,9 @@ func TestRetryIfContextCanceledDuringBackoffStopsRetries(t *testing.T) {
 		}
 	}()
 	defer func() { cancel(); <-workerDone; client.CloseIdleConnections() }()
+	var providerErr error
 	predicate := func(ctx context.Context, request *stdhttp.Request, err error) bool {
+		providerErr = err
 		allowed := DefaultRetryPolicy(ctx, request, err)
 		if allowed {
 			ctx.(*retryWaitContext).armed.Store(true)
@@ -409,7 +411,9 @@ func TestRetryIfContextCanceledDuringBackoffStopsRetries(t *testing.T) {
 	outcome, executeErr := routery.InvokeRouteHandler(ctx, request, handler)
 	<-workerDone
 	// Assert.
-	if !errors.Is(executeErr, context.Canceled) || outcome.HasPayload {
+	if !errors.Is(executeErr, context.Canceled) || !errors.Is(executeErr, providerErr) ||
+		outcome.Action != routery.ActionAbort || outcome.HasPayload || outcome.Payload != nil ||
+		outcome.Lifetime != nil {
 		t.Fatalf("result=%+v error=%v", outcome, executeErr)
 	}
 	if transport.calls.Load() != 1 || body.closes.Load() != 1 {

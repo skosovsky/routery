@@ -33,12 +33,12 @@ func Fallback[Req any, Kind comparable, Reason comparable, Payload any](
 			result.Action = ActionAbort
 			return result, errors.Join(err, cancelErr)
 		}
-		if closed, closeErr := discardResult(result, err); closeErr != nil {
+		closed, diagnostic, closeErr := discardResult(call.Request, result, err)
+		if closeErr != nil {
 			return closed, closeErr
 		}
 		if cancelErr := call.Context.Err(); cancelErr != nil {
-			result.Action = ActionAbort
-			return result, errors.Join(err, cancelErr)
+			return AbortResult[Kind, Reason, Payload](), errors.Join(diagnostic, cancelErr)
 		}
 		return secondary(call)
 	}
@@ -47,6 +47,7 @@ func Fallback[Req any, Kind comparable, Reason comparable, Payload any](
 // RetryIf retries execution when predicate returns true for a system error.
 // attempts counts total handler calls; zero defaults to one. Negative attempts/backoff
 // return an ErrInvalidConfig handler. The predicate is not called after the last attempt.
+// Cancellation after successful discard returns an empty abort with both errors.
 // Predicates must not mutate resource lifetime. Cleanup failure stops repetition.
 func RetryIf[Req any, Kind comparable, Reason comparable, Payload any](
 	attempts int,
@@ -170,6 +171,9 @@ func executeWithRetry[Req any, Kind comparable, Reason comparable, Payload any](
 
 	for attemptIndex := range attempts {
 		if err := call.Context.Err(); err != nil {
+			if lastErr != nil {
+				err = errors.Join(lastErr, err)
+			}
 			return AbortResult[Kind, Reason, Payload](), err
 		}
 		result, err := next(call)
@@ -190,16 +194,13 @@ func executeWithRetry[Req any, Kind comparable, Reason comparable, Payload any](
 			return result, lastErr
 		}
 
-		if closed, closeErr := discardResult(result, lastErr); closeErr != nil {
+		closed, diagnostic, closeErr := discardResult(call.Request, result, lastErr)
+		if closeErr != nil {
 			return closed, closeErr
 		}
-		if err := call.Context.Err(); err != nil {
-			result.Action = ActionAbort
-			return result, errors.Join(lastErr, err)
-		}
+		lastErr = diagnostic
 		if err := sleepWithContext(call.Context, wait); err != nil {
-			result.Action = ActionAbort
-			return result, errors.Join(lastErr, err)
+			return AbortResult[Kind, Reason, Payload](), errors.Join(lastErr, err)
 		}
 		wait = growBackoff(wait)
 	}
@@ -238,8 +239,8 @@ func safeDoubleBackoff(d time.Duration) time.Duration {
 }
 
 func sleepWithContext(ctx context.Context, delay time.Duration) error {
-	if delay <= 0 {
-		return nil
+	if err := ctx.Err(); err != nil || delay <= 0 {
+		return err
 	}
 
 	timer := time.NewTimer(delay)

@@ -3,6 +3,7 @@ package routerysql
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"fmt"
 	"strings"
 
@@ -138,4 +139,25 @@ func drainRowsForExample(rows *sql.Rows, life *routery.Lifetime) error {
 	}
 
 	return rows.Err()
+}
+
+// database/sql can replace a bad connection inside one handler call.
+func ExampleNewDBExecRouteHandler_badConnection() {
+	db, state, err := openTestDBWithName(
+		uniqueDriverName("bad-connection"),
+		testDriverConfig{execErrors: []error{driver.ErrBadConn, nil}},
+	)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	defer db.Close()
+	handler := NewDBExecRouteHandler(db, statementExtractor)
+	_, err = routery.InvokeRouteHandler(
+		context.Background(),
+		statementRequest{Query: "UPDATE widgets SET active = 1"},
+		handler,
+	)
+	fmt.Println(err, state.execCallCount())
+	// Output: <nil> 2
 }

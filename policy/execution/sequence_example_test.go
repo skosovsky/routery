@@ -22,8 +22,13 @@ const temporaryDocumentFailure documentFailure = 1
 func ExampleSequence_ordinaryOperation() {
 	// Arrange.
 	sequence := documentSequence[string](
-		func(call routery.RouteCall[documentQuery], _ *execution.Receipt) (routery.BasicRouteResult[string], error) {
-			return routery.BasicHandled(call.Request.Name), nil
+		func(call routery.RouteCall[documentQuery], receipt *execution.Receipt) (routery.BasicRouteResult[string], error) {
+			event, _, err := receipt.Snapshot()
+			if err != nil {
+				return routery.BasicRouteResult[string]{}, err
+			}
+			event.Phase, event.Outcome = attempt.Terminal, attempt.Completed
+			return routery.BasicHandled(call.Request.Name), receipt.Record(event)
 		},
 	)
 	coordinator, _ := attempt.NewCoordinator("document", 2)
@@ -37,6 +42,12 @@ func ExampleSequence_ordinaryOperation() {
 		},
 	)
 	// Assert.
+	if err != nil || result.Failure != nil || result.Decision.Action != attempt.Stop ||
+		result.Decision.Reason != attempt.ExecutionReturned ||
+		!result.Last.Started ||
+		result.Decision.Event.Outcome != attempt.Completed {
+		return
+	}
 	fmt.Println(result.Last.Route.Payload, err)
 	// Output: inventory <nil>
 }
@@ -65,8 +76,15 @@ func ExampleSequence_resourceResult() {
 			Identity: attempt.Identity{Operation: "document", Attempt: "initial"},
 		},
 	)
-	if err != nil {
-		fmt.Println(errors.Join(err, result.Last.Route.Lifetime.Close(), receiptFailure(result.Last.Receipt)))
+	if err != nil || result.Failure != nil || result.Decision.Action != attempt.Stop ||
+		result.Decision.Reason != attempt.ExecutionReturned ||
+		!result.Last.Started ||
+		result.Decision.Event.Phase != attempt.StreamOpened {
+		fmt.Println(
+			result.Decision,
+			result.Failure,
+			errors.Join(err, result.Last.Route.Lifetime.Close(), receiptFailure(result.Last.Receipt)),
+		)
 		return
 	}
 	data, readErr := io.ReadAll(result.Last.Route.Payload)
@@ -100,4 +118,27 @@ func documentSequence[Payload any](
 		Now:                 time.Now,
 		NestedAttemptsKnown: true, // Controlled fixture has no hidden retries.
 	}
+}
+
+// One independent read with no other retry layer or shared budget.
+func ExampleSequence_independentRead() {
+	// Arrange.
+	unavailable := errors.New("temporarily unavailable")
+	calls := 0
+	read := func(call routery.RouteCall[documentQuery]) (routery.BasicRouteResult[string], error) {
+		calls++
+		if calls == 1 {
+			return routery.BasicRouteResult[string]{}, unavailable
+		}
+		return routery.BasicHandled(call.Request.Name), nil
+	}
+	retry := routery.RetryIf[documentQuery, routery.BasicKind, routery.BasicReason, string](2, 0,
+		func(_ context.Context, q documentQuery, err error) bool {
+			return q.Name == "inventory" && errors.Is(err, unavailable)
+		})
+	// Act.
+	result, err := routery.InvokeRouteHandler(context.Background(), documentQuery{"inventory"}, retry(read))
+	// Assert.
+	fmt.Println(result.Payload, calls, err)
+	// Output: inventory 2 <nil>
 }

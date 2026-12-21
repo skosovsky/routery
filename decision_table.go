@@ -18,6 +18,28 @@ type DecisionTable[Input any, Action comparable, Reason comparable] interface {
 	Decide(Input) (DecisionResult[Action, Reason], error)
 }
 
+// DecisionOutcome identifies the result of one visited matcher.
+type DecisionOutcome uint8
+
+const (
+	DecisionMiss DecisionOutcome = iota
+	DecisionMatch
+	DecisionError
+)
+
+// DecisionVisit identifies a zero-based case within a single table version.
+type DecisionVisit struct {
+	Index   int
+	Outcome DecisionOutcome
+}
+
+// InspectableDecisionTable offers optional, single-pass diagnostics.
+type InspectableDecisionTable[Input any, Action comparable, Reason comparable] interface {
+	DecisionTable[Input, Action, Reason]
+	// DecideWithTrace returns the decision and a caller-owned path through the first match or error.
+	DecideWithTrace(Input) (DecisionResult[Action, Reason], []DecisionVisit, error)
+}
+
 // DecisionCaseMatcher decides whether a decision case applies to input.
 type DecisionCaseMatcher[Input any] func(Input) (bool, error)
 
@@ -76,6 +98,11 @@ func (builder *DecisionTableBuilder[Input, Action, Reason]) CaseWithTerminal(
 
 // Build returns an immutable decision table.
 func (builder *DecisionTableBuilder[Input, Action, Reason]) Build() (DecisionTable[Input, Action, Reason], error) {
+	return builder.BuildInspectable()
+}
+
+// BuildInspectable builds the same immutable table with optional per-call inspection.
+func (builder *DecisionTableBuilder[Input, Action, Reason]) BuildInspectable() (InspectableDecisionTable[Input, Action, Reason], error) {
 	if builder == nil {
 		return nil, configError("decision table builder is nil")
 	}
@@ -98,12 +125,37 @@ func (builder *DecisionTableBuilder[Input, Action, Reason]) Build() (DecisionTab
 
 // Decide evaluates cases in declaration order.
 func (table *builtDecisionTable[Input, Action, Reason]) Decide(input Input) (DecisionResult[Action, Reason], error) {
+	return table.decide(input, nil)
+}
+
+func (table *builtDecisionTable[Input, Action, Reason]) DecideWithTrace(
+	input Input,
+) (DecisionResult[Action, Reason], []DecisionVisit, error) {
+	var path []DecisionVisit
+	result, err := table.decide(input, &path)
+	return result, path, err
+}
+
+func (table *builtDecisionTable[Input, Action, Reason]) decide(
+	input Input,
+	path *[]DecisionVisit,
+) (DecisionResult[Action, Reason], error) {
 	if table == nil {
 		return NoDecision[Action, Reason](), configError("decision table is nil")
 	}
 
-	for _, item := range table.cases {
+	for index, item := range table.cases {
 		matched, err := item.match(input)
+		if path != nil {
+			outcome := DecisionMiss
+			switch {
+			case err != nil:
+				outcome = DecisionError
+			case matched:
+				outcome = DecisionMatch
+			}
+			*path = append(*path, DecisionVisit{Index: index, Outcome: outcome})
+		}
 		if err != nil {
 			return NoDecision[Action, Reason](), err
 		}

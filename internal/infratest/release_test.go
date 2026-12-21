@@ -26,13 +26,19 @@ func newReleaseFixture(t *testing.T) releaseFixture {
 	}
 	command(t, repo, nil, "git", "remote", "add", "origin", remote)
 	write(t, filepath.Join(repo, "scripts/release.sh"), read(t, filepath.Join(repoRoot(t), "scripts/release.sh")))
-	write(t, filepath.Join(repo, "go.mod"), []byte("module example.invalid/fixture\n\ngo 1.27.2\n"))
+	write(
+		t,
+		filepath.Join(repo, "scripts/release_graph.py"),
+		read(t, filepath.Join(repoRoot(t), "scripts/release_graph.py")),
+	)
+	write(t, filepath.Join(repo, "docs/releases/v0.9.0/NOTICE.md"), []byte("# routery v0.9.0"))
+	write(t, filepath.Join(repo, "go.mod"), []byte("module example.invalid/fixture\n\ngo 1.27.5\n"))
 	write(t, filepath.Join(repo, "fixture.go"), []byte("package fixture\n"))
 	write(
 		t,
 		filepath.Join(repo, "packages/test/go.mod"),
 		[]byte(
-			"module example.invalid/fixture/packages/test\n\ngo 1.27.2\n\nrequire example.invalid/fixture v0.0.0\n\nreplace example.invalid/fixture => ../..\n",
+			"module example.invalid/fixture/packages/test\n\ngo 1.27.5\n\nrequire example.invalid/fixture v0.0.0\n\nreplace example.invalid/fixture => ../..\n",
 		),
 	)
 	write(
@@ -40,18 +46,24 @@ func newReleaseFixture(t *testing.T) releaseFixture {
 		filepath.Join(repo, "packages/test/adapter.go"),
 		[]byte("package adapter\nimport _ \"example.invalid/fixture\"\n"),
 	)
-	write(t, filepath.Join(repo, "Makefile"), []byte(`lint test test-integration test-e2e:
-	@test ! -f reject-check
+	write(
+		t,
+		filepath.Join(repo, "Makefile"),
+		[]byte(`lint test test-integration test-e2e test-live vuln cover fuzz bench:
+	@printf '%s\n' '$@' >> ../gate-order
+	@test ! -f reject-check && test ! -f ../reject-check
+	@if test "$@" = vuln && test -f fail-once && test ! -f ../failed; then touch ../failed; exit 1; fi
 modules:
-	@printf '.\npackages/test\n'
-`))
+	@find . -type d \( -name '.*' ! -name '.' -o -name vendor \) -prune -o -type f -name go.mod -exec dirname {} \; | sed 's|^./||' | sort
+`),
+	)
 	command(t, repo, nil, "git", "add", ".")
-	command(t, repo, nil, "git", "commit", "--quiet", "-m", "fixture")
+	command(t, repo, nil, "git", "commit", "--no-gpg-sign", "--quiet", "-m", "fixture")
 	command(t, repo, nil, "git", "push", "origin", "main")
 	initialRefs := command(t, repo, nil, "git", "ls-remote", "--refs", remote)
 	write(t, filepath.Join(repo, "source.txt"), []byte("unpublished source\n"))
 	command(t, repo, nil, "git", "add", "source.txt")
-	command(t, repo, nil, "git", "commit", "--quiet", "-m", "source")
+	command(t, repo, nil, "git", "commit", "--no-gpg-sign", "--quiet", "-m", "source")
 	source := command(t, repo, nil, "git", "rev-parse", "HEAD")
 	return releaseFixture{repo: repo, remote: remote, source: source, initialRefs: initialRefs}
 }
@@ -60,7 +72,7 @@ func (f releaseFixture) invoke(t *testing.T, args ...string) (string, error) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "bash", append([]string{"scripts/release.sh"}, args...)...)
+	cmd := exec.CommandContext(ctx, "/bin/bash", append([]string{"scripts/release.sh"}, args...)...)
 	isolateProcess(cmd)
 	cmd.Dir = f.repo
 	cmd.Env = append(os.Environ(), "GOWORK=off", "GONOSUMDB=example.invalid/*")
@@ -71,6 +83,7 @@ func (f releaseFixture) invoke(t *testing.T, args ...string) (string, error) {
 }
 
 func TestReleasePreservesCallerAndPublishesExactRefs(t *testing.T) {
+	t.Parallel()
 	// Arrange: unrelated local tag and private untracked contents.
 	f := newReleaseFixture(t)
 	command(t, f.repo, nil, "git", "tag", "unrelated")
@@ -100,14 +113,16 @@ func TestReleasePreservesCallerAndPublishesExactRefs(t *testing.T) {
 }
 
 func TestReleaseRejectsDirtySourceAndFailedGate(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"dirty", "staged", "gate"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			// Arrange.
 			f := newReleaseFixture(t)
 			if mode == "gate" {
 				write(t, filepath.Join(f.repo, "reject-check"), []byte("fail"))
 				command(t, f.repo, nil, "git", "add", "reject-check")
-				command(t, f.repo, nil, "git", "commit", "--quiet", "-m", "reject gate")
+				command(t, f.repo, nil, "git", "commit", "--no-gpg-sign", "--quiet", "-m", "reject gate")
 				f.source = command(t, f.repo, nil, "git", "rev-parse", "HEAD")
 			} else {
 				write(t, filepath.Join(f.repo, "fixture.go"), []byte("package changed\n"))
@@ -129,6 +144,7 @@ func TestReleaseRejectsDirtySourceAndFailedGate(t *testing.T) {
 }
 
 func TestReleaseRecoveryAfterRejectedPush(t *testing.T) {
+	t.Parallel()
 	// Arrange: actual remote rejecting hook.
 	f := newReleaseFixture(t)
 	hook := filepath.Join(f.remote, "hooks/pre-receive")
@@ -140,6 +156,9 @@ func TestReleaseRecoveryAfterRejectedPush(t *testing.T) {
 	out, err := f.invoke(t, "patch", f.source)
 	if err == nil {
 		t.Fatalf("rejected push succeeded: %s", out)
+	}
+	if got := command(t, f.repo, nil, "git", "ls-remote", "--refs", f.remote); got != f.initialRefs {
+		t.Fatal("rejected atomic push changed remote refs")
 	}
 	record := filepath.Join(f.repo, ".git/library-releases/active")
 	candidate := string(read(t, filepath.Join(record, "candidate")))
@@ -162,8 +181,10 @@ func TestReleaseRecoveryAfterRejectedPush(t *testing.T) {
 }
 
 func TestReleaseRejectsChangedCandidateAndUnknownOutcome(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"candidate", "unknown", "destination", "collision"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			// Arrange: retain a candidate after rejecting publication.
 			f := newReleaseFixture(t)
 			hook := filepath.Join(f.remote, "hooks/pre-receive")
@@ -194,14 +215,15 @@ func TestReleaseRejectsChangedCandidateAndUnknownOutcome(t *testing.T) {
 }
 
 func TestReleaseChecksSelectedSource(t *testing.T) {
+	t.Parallel()
 	// Arrange: current HEAD differs from the explicitly selected, failing source.
 	f := newReleaseFixture(t)
 	write(t, filepath.Join(f.repo, "reject-check"), []byte("failure"))
 	command(t, f.repo, nil, "git", "add", "reject-check")
-	command(t, f.repo, nil, "git", "commit", "--quiet", "-m", "failing source")
+	command(t, f.repo, nil, "git", "commit", "--no-gpg-sign", "--quiet", "-m", "failing source")
 	selected := command(t, f.repo, nil, "git", "rev-parse", "HEAD")
 	command(t, f.repo, nil, "git", "rm", "reject-check")
-	command(t, f.repo, nil, "git", "commit", "--quiet", "-m", "passing head")
+	command(t, f.repo, nil, "git", "commit", "--no-gpg-sign", "--quiet", "-m", "passing head")
 	// Act.
 	out, err := f.invoke(t, "patch", selected)
 	// Assert: checking only the current passing HEAD would incorrectly publish.
@@ -214,6 +236,7 @@ func TestReleaseChecksSelectedSource(t *testing.T) {
 }
 
 func TestReleaseRequiresAtomicPush(t *testing.T) {
+	t.Parallel()
 	// Arrange: server does not advertise the required atomic capability.
 	f := newReleaseFixture(t)
 	command(t, f.repo, nil, "git", "--git-dir="+f.remote, "config", "receive.advertiseAtomic", "false")
@@ -229,6 +252,7 @@ func TestReleaseRequiresAtomicPush(t *testing.T) {
 }
 
 func TestReleaseUnknownRequiresSuccessfulInspection(t *testing.T) {
+	t.Parallel()
 	// Arrange: prepared candidate after server rejection.
 	f := newReleaseFixture(t)
 	hook := filepath.Join(f.remote, "hooks/pre-receive")
@@ -270,6 +294,7 @@ func TestReleaseUnknownRequiresSuccessfulInspection(t *testing.T) {
 }
 
 func TestReleaseRetainsInterruptedCandidate(t *testing.T) {
+	t.Parallel()
 	// Arrange: emulate interruption after candidate/ref creation, before phase bookkeeping.
 	f := newReleaseFixture(t)
 	hook := filepath.Join(f.remote, "hooks/pre-receive")
@@ -298,8 +323,10 @@ func TestReleaseRetainsInterruptedCandidate(t *testing.T) {
 }
 
 func TestReleaseRejectsExistingTags(t *testing.T) {
+	t.Parallel()
 	for _, location := range []string{"local", "remote"} {
 		t.Run(location, func(t *testing.T) {
+			t.Parallel()
 			// Arrange: an annotated tag already reserves the next adapter version.
 			f := newReleaseFixture(t)
 			tag := "packages/test/v0.0.1"
@@ -351,8 +378,10 @@ esac
 }
 
 func TestReleaseBreakVersionPolicy(t *testing.T) {
+	t.Parallel()
 	for _, baseline := range []string{"v0.8.1", "v1.2.3"} {
 		t.Run(baseline, func(t *testing.T) {
+			t.Parallel()
 			// Arrange: version selection must use the destination's root tags.
 			f := newReleaseFixture(t)
 			command(t, f.repo, nil, "git", "tag", baseline)
@@ -374,11 +403,12 @@ func TestReleaseBreakVersionPolicy(t *testing.T) {
 }
 
 func TestReleasePublishesSourceAndPreparedManifests(t *testing.T) {
+	t.Parallel()
 	// Arrange: release an older ancestor while the caller remains ahead.
 	f := newReleaseFixture(t)
 	write(t, filepath.Join(f.repo, "later.txt"), []byte("later\n"))
 	command(t, f.repo, nil, "git", "add", "later.txt")
-	command(t, f.repo, nil, "git", "commit", "--quiet", "-m", "later")
+	command(t, f.repo, nil, "git", "commit", "--no-gpg-sign", "--quiet", "-m", "later")
 	head := command(t, f.repo, nil, "git", "rev-parse", "HEAD")
 	// Act.
 	out, err := f.invoke(t, "patch", f.source)
@@ -392,9 +422,19 @@ func TestReleasePublishesSourceAndPreparedManifests(t *testing.T) {
 	if got := command(t, f.repo, nil, "git", "rev-parse", "HEAD"); got != head {
 		t.Fatal("local main moved")
 	}
+	gateOrder := string(read(t, filepath.Join(f.repo, ".git/library-releases/active/gate-order")))
+	if gateOrder != "lint\ntest\ntest-integration\ntest-e2e\ntest-live\nvuln\ncover\nfuzz\nbench\n" {
+		t.Fatalf("source gate order: %q", gateOrder)
+	}
+	candidate := strings.TrimSpace(string(read(t, filepath.Join(f.repo, ".git/library-releases/active/candidate"))))
+	for _, tag := range []string{"v0.0.1", "packages/test/v0.0.1"} {
+		if got := command(t, f.repo, nil, "git", "--git-dir="+f.remote, "rev-parse", tag); got != candidate {
+			t.Fatalf("%s points to %s, want %s", tag, got, candidate)
+		}
+	}
 	changed := command(t, f.repo, nil, "git", "--git-dir="+f.remote, "diff", "--name-only", "main", "v0.0.1")
-	if strings.Contains(changed, "go.sum") {
-		t.Fatalf("release must not manufacture library checksums: %s", changed)
+	if changed != "packages/test/go.mod\npackages/test/go.sum" {
+		t.Fatalf("release must include verified library checksums: %s", changed)
 	}
 	sourceMod := command(t, f.repo, nil, "git", "--git-dir="+f.remote, "show", "main:packages/test/go.mod")
 	candidateMod := command(t, f.repo, nil, "git", "--git-dir="+f.remote, "show", "v0.0.1:packages/test/go.mod")
@@ -405,8 +445,10 @@ func TestReleasePublishesSourceAndPreparedManifests(t *testing.T) {
 }
 
 func TestReleaseRejectsInvalidMain(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"detached", "feature", "foreign-source", "diverged", "missing-remote-main", "legacy-record", "previous-format"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			// Arrange.
 			f := newReleaseFixture(t)
 			switch mode {
@@ -416,12 +458,12 @@ func TestReleaseRejectsInvalidMain(t *testing.T) {
 				command(t, f.repo, nil, "git", "checkout", "-b", "feature")
 			case "foreign-source":
 				command(t, f.repo, nil, "git", "checkout", "-b", "feature")
-				command(t, f.repo, nil, "git", "commit", "--allow-empty", "-m", "foreign")
+				command(t, f.repo, nil, "git", "commit", "--no-gpg-sign", "--allow-empty", "-m", "foreign")
 				f.source = command(t, f.repo, nil, "git", "rev-parse", "HEAD")
 				command(t, f.repo, nil, "git", "checkout", "main")
 			case "diverged":
 				command(t, f.repo, nil, "git", "checkout", "-b", "remote-change", "HEAD^")
-				command(t, f.repo, nil, "git", "commit", "--allow-empty", "-m", "remote")
+				command(t, f.repo, nil, "git", "commit", "--no-gpg-sign", "--allow-empty", "-m", "remote")
 				command(t, f.repo, nil, "git", "push", "origin", "HEAD:main")
 				command(t, f.repo, nil, "git", "checkout", "main")
 			case "missing-remote-main":
@@ -429,7 +471,7 @@ func TestReleaseRejectsInvalidMain(t *testing.T) {
 			case "previous-format":
 				write(t, filepath.Join(f.repo, ".git/library-releases/active/format"), []byte("2\n"))
 			case "legacy-record":
-				if err := os.MkdirAll(filepath.Join(f.repo, ".git/fixture-releases/shell-active"), 0755); err != nil {
+				if err := os.MkdirAll(filepath.Join(f.repo, ".git/legacy-releases/shell-active"), 0755); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -448,6 +490,7 @@ func TestReleaseRejectsInvalidMain(t *testing.T) {
 }
 
 func TestReleaseRecoveryAfterMainAdvances(t *testing.T) {
+	t.Parallel()
 	// Arrange: complete a publication, then move remote main forward.
 	f := newReleaseFixture(t)
 	if out, err := f.invoke(t, "patch", f.source); err != nil {
@@ -455,7 +498,7 @@ func TestReleaseRecoveryAfterMainAdvances(t *testing.T) {
 	}
 	record := filepath.Join(f.repo, ".git/library-releases/active")
 	candidate := string(read(t, filepath.Join(record, "candidate")))
-	command(t, f.repo, nil, "git", "commit", "--allow-empty", "-m", "next work")
+	command(t, f.repo, nil, "git", "commit", "--no-gpg-sign", "--allow-empty", "-m", "next work")
 	command(t, f.repo, nil, "git", "push", "origin", "main")
 	before := command(t, f.repo, nil, "git", "ls-remote", "--refs", f.remote)
 	// Act.
@@ -473,6 +516,7 @@ func TestReleaseRecoveryAfterMainAdvances(t *testing.T) {
 }
 
 func TestReleaseRejectsMainAdvancingDuringPreparation(t *testing.T) {
+	t.Parallel()
 	// Arrange: a prepared candidate was retained after rejected push.
 	f := newReleaseFixture(t)
 	hook := filepath.Join(f.remote, "hooks/pre-receive")
@@ -486,13 +530,13 @@ func TestReleaseRejectsMainAdvancingDuringPreparation(t *testing.T) {
 	if err := os.Remove(hook); err != nil {
 		t.Fatal(err)
 	}
-	command(t, f.repo, nil, "git", "commit", "--allow-empty", "-m", "newer main")
+	command(t, f.repo, nil, "git", "commit", "--no-gpg-sign", "--allow-empty", "-m", "newer main")
 	command(t, f.repo, nil, "git", "push", "origin", "main")
 	before := command(t, f.repo, nil, "git", "ls-remote", "--refs", f.remote)
 	// Act.
 	out, err := f.invoke(t, "resume")
 	// Assert: unpublished tags cannot cause the branch to rewind to the older source.
-	if err == nil || !strings.Contains(out, "fast-forward") {
+	if err == nil || !strings.Contains(out, "partial publication") {
 		t.Fatalf("%v %s", err, out)
 	}
 	if got := command(t, f.repo, nil, "git", "ls-remote", "--refs", f.remote); got != before {
@@ -501,6 +545,7 @@ func TestReleaseRejectsMainAdvancingDuringPreparation(t *testing.T) {
 }
 
 func TestReleaseRecoversMissingRemoteMainBeforePreparation(t *testing.T) {
+	t.Parallel()
 	// Arrange: initial remote prerequisite fails before any candidate is prepared.
 	f := newReleaseFixture(t)
 	baseline := strings.Fields(f.initialRefs)[0]
@@ -510,8 +555,8 @@ func TestReleaseRecoversMissingRemoteMainBeforePreparation(t *testing.T) {
 	}
 	command(t, f.repo, nil, "git", "--git-dir="+f.remote, "update-ref", "refs/heads/main", baseline)
 	// Act.
-	out, err := f.invoke(t, "resume")
-	// Assert: initialized inventory permits safe preparation after the prerequisite is restored.
+	out, err := f.invoke(t, "patch", f.source)
+	// Assert: preflight left no active transaction.
 	if err != nil {
 		t.Fatalf("%v %s", err, out)
 	}

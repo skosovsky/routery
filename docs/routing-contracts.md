@@ -45,3 +45,40 @@ must be regenerated; a fingerprint is not a business identifier or code-behavior
 
 A panic in a half-open handler or failure classifier releases its probe admission and
 propagates. Later calls can probe again; no artificial success/failure is recorded.
+
+## Compare rules without dispatch
+
+Run the [executable example](../decision_compare_test.go) with
+`go test -run ExampleDecisionTable_compare .`. Call Decide once per version
+on independent deep copies of the same sample. Dispatch runs handlers and
+may repeat an effect. The host must keep predicates pure, clone all mutable
+references and project identifiers into stable comparable values. Compare
+Matched, Action, Reason, Terminal and a bounded application error class.
+Repeat the comparison after application-specific reason refinement using the
+same recorded outcomes. A changed index alone says nothing about behavior.
+
+Build remains the ordinary path, including for host tables implementing only
+Decide. For one-pass diagnostics use BuildInspectable and DecideWithTrace
+instead of Decide. The path lists zero-based indices local to this version
+and miss, match or error for each visited case. The first error takes
+precedence over a simultaneous match. Both error and match end evaluation,
+even with Terminal false. Treat later cases as unvisited. Keep raw errors,
+messages and host identifiers out of reports.
+
+Use [decisiontest](../decisiontest/compare.go) in CI with one Report per
+ordered sample. Compare two Observation values at each sample index. Use
+the zero error class for success. A change of error class is counted
+separately and suppresses comparison of unreliable fields. On success,
+compare status and reasons even for no eligible candidate. A transition
+between match and miss goes into NoMatch. Compare branch and terminal
+only between matches. A report contains only index lists with fixed field
+names. Count each list separately, since one sample may contribute to many.
+
+For coverage, allocate a separate Coverage slice of the declared case
+count for each version. Record the path length and Matched on every call,
+including matcher errors. See the [four flag pairs](../decisiontest/compare_test.go).
+For [selector comparisons](../decisiontest/selector_test.go) hold input,
+candidate order, fact revisions, clock, deadline, seed and affinity fixed.
+Give each policy a distinct revision. Project the selected key, status and
+reasons keyed by stable candidate identity. Do not compare the policy
+revision itself as behavior. Run `go test . ./decisiontest` locally.

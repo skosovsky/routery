@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	stdhttp "net/http"
 	"net/http/httptest"
+	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/skosovsky/routery"
@@ -39,6 +42,7 @@ func ExampleNewRouteHandler_withRetryIf() {
 
 	outcome, err := routery.InvokeRouteHandler(context.Background(), request, handler)
 	if err != nil {
+		_ = outcome.Lifetime.Close()
 		fmt.Println("unexpected", err)
 		return
 	}
@@ -77,11 +81,11 @@ func ExampleNewRouteHandler_retryExhausted() {
 	}
 
 	var statusErr *routeryhttp.StatusError
-	if !errors.As(err, &statusErr) || statusErr.Response == nil {
+	if outcome.Lifetime == nil || !errors.As(err, &statusErr) || statusErr.Response == nil {
 		fmt.Println("unexpected error shape")
 		return
 	}
-	defer statusErr.Response.Body.Close()
+	defer outcome.Lifetime.Close()
 
 	fmt.Println(errors.As(err, &statusErr), statusErr.Response.StatusCode)
 	// Output: true 503
@@ -118,6 +122,7 @@ func ExampleTimeout_withRetryIf() {
 
 	outcome, err := routery.InvokeRouteHandler(context.Background(), request, handler)
 	if err != nil {
+		_ = outcome.Lifetime.Close()
 		fmt.Println("unexpected", err)
 		return
 	}
@@ -133,20 +138,56 @@ func ExampleTimeout_withRetryIf() {
 }
 
 func ExampleNewRoundTripper() {
-	server := httptest.NewServer(stdhttp.HandlerFunc(func(w stdhttp.ResponseWriter, _ *stdhttp.Request) {
-		w.WriteHeader(stdhttp.StatusInternalServerError)
+	var reads atomic.Int32
+	server := httptest.NewServer(stdhttp.HandlerFunc(func(w stdhttp.ResponseWriter, r *stdhttp.Request) {
+		if r.Method == stdhttp.MethodGet && reads.Add(1) == 1 {
+			w.WriteHeader(stdhttp.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(stdhttp.StatusOK)
 	}))
 	defer server.Close()
-	// Keep the leaf client separate: using outer here would recurse.
+	stop := func(*stdhttp.Request, []*stdhttp.Request) error { return stdhttp.ErrUseLastResponse }
 	leaf := server.Client()
-	outer := &stdhttp.Client{Transport: routeryhttp.NewRoundTripper(routeryhttp.NewRouteHandler(leaf))}
-	request, _ := stdhttp.NewRequestWithContext(context.Background(), stdhttp.MethodGet, server.URL, nil)
-	response, err := outer.Do(request)
+	leaf.CheckRedirect = stop
+	handler := routeryhttp.NewRouteHandler(leaf)
+	outer := &stdhttp.Client{Transport: routeryhttp.NewRoundTripper(handler), CheckRedirect: stop}
+	ctx := context.Background()
+	raw, _ := stdhttp.NewRequestWithContext(
+		ctx,
+		stdhttp.MethodPost,
+		server.URL,
+		io.NopCloser(strings.NewReader("order")),
+	)
+	post, err := routeryhttp.PrepareRequest(raw)
 	if err != nil {
 		fmt.Println(err)
 		return
 	}
-	defer response.Body.Close()
-	fmt.Println(response.StatusCode)
-	// Output: 500
+	response, err := outer.Do(post)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	// The response shares the original stream. Close only this body.
+	if err = response.Body.Close(); err != nil || response.StatusCode != stdhttp.StatusOK {
+		return
+	}
+
+	// Retry just the lookup. A failure here cannot repeat the POST.
+	get, _ := stdhttp.NewRequestWithContext(ctx, stdhttp.MethodGet, server.URL+"/lookup", nil)
+	retry := routery.RetryIf[*stdhttp.Request, routery.BasicKind, routery.BasicReason, *stdhttp.Response](
+		2,
+		0,
+		routeryhttp.DefaultRetryPolicy,
+	)
+	result, err := routery.InvokeRouteHandler(ctx, get, retry(handler))
+	if err != nil {
+		_ = result.Lifetime.Close()
+		fmt.Println(err)
+		return
+	}
+	defer result.Payload.Body.Close()
+	fmt.Println(result.Payload.StatusCode, reads.Load())
+	// Output: 200 2
 }

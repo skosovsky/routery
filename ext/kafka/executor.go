@@ -17,7 +17,8 @@ type PublishRequest struct {
 }
 
 // MessageWriter must be synchronous: nil means broker-acknowledged delivery.
-// Messages and their byte slices are borrowed only until return. The host guarantees
+// Custom writers borrow the copied buffers until return. The SDK may retain them
+// after cancellation. Keep WriterData immutable until Completion. The host guarantees
 // this for custom writers; hidden enqueue-only implementations cannot be detected.
 type MessageWriter interface {
 	WriteMessages(ctx context.Context, msgs ...kafka.Message) error

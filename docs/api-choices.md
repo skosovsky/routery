@@ -1,4 +1,4 @@
-# API choices after task13
+# API choices
 
 The core remains transport-independent and accepts caller types. Policy is optional;
 workflow checkpoints, model wire protocols, business permission, pricing ledgers,
@@ -41,3 +41,47 @@ For phase-aware safety and late accounting use Race rather than inferring comple
 | 15 | CHANGE model prefix | Errors use routery/policy/model, matching the actual package location. |
 
 No replacement scheduler, agent type, quota store or combined adapter/core module is introduced.
+
+## Stable rollout and replay
+
+Replace a fresh random draw on every attempt with a stable group for
+an organization and experiment. The [host example](../example_test.go)
+uses the first 32 bits of the length-framed FingerprintSHA256 modulo 100.
+WeightBasedRouter takes the pilot branch strictly below the percentage.
+Group 24 enters a 25% pilot, group 25 stays on the baseline. A percentage
+partitions groups, not necessarily that fraction of real traffic.
+
+Atomically persist the operation ID, organization, experiment, group,
+original percentage, policy version, binding revision and expiry before
+dispatch. Restore from a trusted journal. The example models a serialized
+host with a map. In production use atomic insert-if-absent with durable
+storage, stable version identifiers and a current clock. Reload rights,
+scope and binding freshness before each attempt. Resume only if the pinned
+version is still allowed and available. Stop on revocation or stale state.
+Rolling the percentage back to zero affects new operations only. A saved
+assignment does not authorize duplicate effects. Check replay rights and
+the operation journal separately.
+
+## Choosing a confidence threshold
+
+[The synthetic comparison](../rollout_test.go) evaluates one Decide per
+version per sample without dispatch. The rule sees only support and
+request confidence. Unsupported inputs have no matching branch. Count
+eligible automated answers at or above the threshold, with manual review
+below it. Confidence describes a single request. Model quality measures
+a task on a labelled population. Training and labels belong to the host.
+
+For confidence 95, 85, 75 and 40 the corresponding labels are correct,
+incorrect, correct and incorrect. This exercise accepts a threshold only
+with positive coverage and zero observed errors among automated answers.
+
+| Threshold | Automated / all | Errors / automated | Exercise decision |
+| --- | --- | --- | --- |
+| 80 | 2/4 | 1/2 | Reject |
+| 90 | 1/4 | 0/1 | Accept |
+| 100 | 0/4 | Undefined | Reject |
+
+Missing labels for automated answers make their error rate unknown.
+Without comparable labels or observations for the alternative, leave the
+quality comparison open. One correct automated answer cannot establish a
+production risk bound. The owner sets that bound before evaluating a rollout.

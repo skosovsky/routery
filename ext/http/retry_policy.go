@@ -7,7 +7,7 @@ import (
 	"net"
 	stdhttp "net/http"
 	"net/url"
-	"strings"
+	"reflect"
 
 	"github.com/skosovsky/routery"
 )
@@ -21,31 +21,19 @@ const (
 	VerifiedDeduplication
 )
 
-// RetryPolicy classifies replay permission for non-idempotent requests without closing bodies.
-// A header or status code alone is not evidence. The callback belongs to the host.
+// RetryPolicy allows the host to prove replay safety for the entire original
+// operation, including when a nested request produced the status error.
+// Neither a replayable body nor an idempotency header proves safety.
 func RetryPolicy(
 	evidence func(context.Context, *stdhttp.Request, error) ReplaySafety,
 ) routery.RetryPredicate[*stdhttp.Request] {
 	return func(ctx context.Context, request *stdhttp.Request, err error) bool {
-		if DefaultRetryPolicy(ctx, request, err) {
-			return true
+		eligible, automatic := replayPermission(ctx, request, err)
+		if !eligible || automatic || evidence == nil {
+			return automatic
 		}
-		if evidence == nil || ctx.Err() != nil || err == nil || !isReplayableRequest(request) ||
-			errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			return false
-		}
-		if statusErr, ok := errors.AsType[*StatusError](err); ok {
-			if !IsRetryableStatus(statusErr.Code) {
-				return false
-			}
-		} else if !isRetryableTransportError(err) {
-			return false
-		}
-		safety := evidence(ctx, request, err)
-		if safety != ProvenNotExecuted && safety != VerifiedDeduplication {
-			return false
-		}
-		return true
+		proof := evidence(ctx, request, err)
+		return ctx.Err() == nil && (proof == ProvenNotExecuted || proof == VerifiedDeduplication)
 	}
 }
 
@@ -62,97 +50,98 @@ func IsRetryableStatus(code int) bool {
 	}
 }
 
-// DefaultRetryPolicy is a conservative, side-effect-free retry policy for HTTP execution.
-// The executor closes intermediate Lifetime only after every retry gate permits repetition.
-//
-// It retries transport failures and selected HTTP status codes while keeping
-// request-method and request-body replay safety checks. The original request
-// passed to the handler must be supplied as req (the same value RetryIf forwards).
+// DefaultRetryPolicy only permits idempotent methods on a replayable original
+// template. A status must refer to that exact template. RetryIf owns discard.
 func DefaultRetryPolicy(ctx context.Context, req *stdhttp.Request, err error) bool {
-	if ctx.Err() != nil {
-		return false
-	}
-	if err == nil {
-		return false
-	}
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return false
-	}
-
-	if statusErr, ok := errors.AsType[*StatusError](err); ok {
-		return shouldRetryStatus(req, statusErr)
-	}
-
-	return shouldRetryTransport(req, err)
+	_, automatic := replayPermission(ctx, req, err)
+	return automatic
 }
 
-func shouldRetryStatus(req *stdhttp.Request, err *StatusError) bool {
-	if err == nil || !IsRetryableStatus(err.Code) {
-		return false
+// replayPermission separates hard vetoes from operations requiring host proof.
+func replayPermission(ctx context.Context, req *stdhttp.Request, err error) (bool, bool) {
+	cause := singleCause(err)
+	if ctx.Err() != nil || cause == nil || !isReplayableRequest(req) ||
+		errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false, false
 	}
-
-	effective := req
-	if err.Request != nil {
-		effective = err.Request
+	//nolint:errorlint // Only the terminal error identifies the status template.
+	if status, ok := cause.(*StatusError); ok {
+		if !IsRetryableStatus(status.Code) ||
+			!isReplayableRequest(status.Request) ||
+			(status.Response != nil && status.Response.StatusCode != status.Code) {
+			return false, false
+		}
+		return true, status.Request == req && isIdempotentMethod(req.Method)
 	}
-
-	if !isStatusMethodRetryable(effective) || !isReplayableRequest(effective) {
-		return false
+	if !isRetryableTransportError(err) {
+		return false, false
 	}
-
-	return true
+	return true, isIdempotentMethod(req.Method)
 }
 
-func shouldRetryTransport(req *stdhttp.Request, err error) bool {
-	if err == nil {
-		return false
+// singleCause validates the shape before [errors.Is] or [errors.As] can call a
+// method on a typed nil. Cleanup can leave a join with just one non-nil cause.
+func singleCause(err error) error {
+	for err != nil {
+		value := reflect.ValueOf(err)
+		if (value.Kind() == reflect.Pointer && value.IsNil()) || projectsRetryCause(err) {
+			return nil
+		}
+		//nolint:errorlint // Inspect one level at a time to reject ambiguous branches.
+		switch wrapper := err.(type) {
+		case interface{ Unwrap() []error }:
+			children := wrapper.Unwrap()
+			if len(children) != 1 {
+				return nil
+			}
+			err = children[0]
+		case interface{ Unwrap() error }:
+			next := wrapper.Unwrap()
+			if next == nil {
+				return err
+			}
+			err = next
+		default:
+			return err
+		}
 	}
-	if !isIdempotentMethod(normalizeMethod(req)) {
-		return false
-	}
-	if !isReplayableRequest(req) {
-		return false
-	}
+	return nil
+}
 
-	return isRetryableTransportError(err)
+// A custom As can invent a status, replace a network failure or project nil.
+// Only concrete causes may supply these classifications.
+func projectsRetryCause(err error) bool {
+	projector, ok := err.(interface{ As(any) bool })
+	if !ok {
+		return false
+	}
+	var status *StatusError
+	var requestError *url.Error
+	var network net.Error
+	return projector.As(&status) || projector.As(&requestError) || projector.As(&network)
 }
 
 func isRetryableTransportError(err error) bool {
 	if err == nil {
 		return false
 	}
-
 	if urlErr, ok := errors.AsType[*url.Error](err); ok {
-		return isRetryableTransportError(urlErr.Err)
+		return urlErr != nil && isRetryableTransportError(urlErr.Err)
 	}
-
 	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
 		return true
 	}
-
 	var netErr net.Error
 	return errors.As(err, &netErr)
 }
 
-func normalizeMethod(request *stdhttp.Request) string {
-	if request == nil || request.Method == "" {
-		return stdhttp.MethodGet
-	}
-
-	return strings.ToUpper(request.Method)
-}
-
 func isIdempotentMethod(method string) bool {
 	switch method {
-	case stdhttp.MethodGet, stdhttp.MethodHead, stdhttp.MethodOptions, stdhttp.MethodPut:
+	case "", stdhttp.MethodGet, stdhttp.MethodHead, stdhttp.MethodOptions, stdhttp.MethodPut:
 		return true
 	default:
 		return false
 	}
-}
-
-func isStatusMethodRetryable(request *stdhttp.Request) bool {
-	return isIdempotentMethod(normalizeMethod(request))
 }
 
 func isReplayableRequest(request *stdhttp.Request) bool {

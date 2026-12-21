@@ -79,10 +79,10 @@ func dispatchTable[Req any, Kind comparable, Reason comparable, Payload any](
 			return result, nil
 		}
 		if result.Action == ActionNext {
-			if closed, closeErr := discardResult(result, nil); closeErr != nil {
-				return closed, closeErr
+			lastNext, _, err = discardResult(call.Request, result, nil)
+			if err != nil {
+				return lastNext, err
 			}
-			lastNext = result
 			hasNext = true
 		}
 	}

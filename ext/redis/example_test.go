@@ -21,7 +21,9 @@ func ExampleNewStringRouteHandler_withRetryIf() {
 	defer mr.Close()
 	_ = mr.Set("user:1", "alice")
 
-	client := redis.NewClient(&redis.Options{Addr: mr.Addr(), MaxRetries: -1})
+	// One CommandInvoker call issues one GET. MaxRetries=-1 disables ordinary command
+	// retries. A connection can still take multiple dials unless DialerRetries is one.
+	client := redis.NewClient(&redis.Options{Addr: mr.Addr(), MaxRetries: -1, DialerRetries: 1})
 	defer client.Close()
 	base := routeryredis.NewStringRouteHandler(func(ctx context.Context, id int) (redis.Cmder, error) {
 		return client.Get(ctx, fmt.Sprintf("user:%d", id)), nil

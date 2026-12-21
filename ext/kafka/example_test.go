@@ -46,3 +46,11 @@ func ExampleNewProducerRouteHandler_withRetryIf() {
 	// Output: ok
 	// acknowledged
 }
+
+// Configure one writer attempt and keep WriterData alive until Completion.
+func ExampleNewProducerRouteHandler_singleAttempt() {
+	writer := &kafka.Writer{MaxAttempts: 1, RequiredAcks: kafka.RequireAll, Async: false}
+	handler := routerykafka.NewProducerRouteHandler(writer)
+	fmt.Println(writer.MaxAttempts, writer.Async, handler != nil)
+	// Output: 1 false true
+}
