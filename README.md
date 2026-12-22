@@ -6,12 +6,11 @@ Requires **Go 1.27.5 or newer**. Rebuild and retest each service with the update
 An existing binary keeps its original dependencies. Install the published root module:
 
 ```sh
-go get github.com/skosovsky/routery@v0.7.3
+go get github.com/skosovsky/routery@v0.8.0
 ```
 
-The published v0.7.3 precedes the v0.8.0 changes in this checkout. Select matching
-released versions for each separately versioned module; workspace `v0.0.0` plus
-local `replace` directives are development configuration, not consumer releases.
+For development, run `make setup` and `make check`. See the [module map](docs/architecture.md)
+and [verification guide](docs/verification.md). Local replacements are for development.
 
 | Module | Purpose |
 | --- | --- |
@@ -26,11 +25,8 @@ local `replace` directives are development configuration, not consumer releases.
 | `github.com/skosovsky/routery/ext/otel` | Optional OpenTelemetry integration |
 | `github.com/skosovsky/routery/integration/prompty` | [Synchronous invocation and single-use lazy streams](docs/migration.md#prompty-stream-ownership) in v0.8.0 |
 
-The root and all eight `ext` paths above are available at v0.7.3, including
-`ext/http.NewRoundTripper`. For the published baseline use
-`go get github.com/skosovsky/routery/ext/http@v0.7.3` for HTTP.
-After [v0.8.0](docs/releases/v0.8.0/NOTICE.md) is published, use the same
-version for the root and every selected module. For example, with HTTP and streams:
+The [v0.8.0 release](docs/releases/v0.8.0/NOTICE.md) includes all ten modules.
+Use matching versions for the root and selected adapters. For HTTP and streams,
 
 ```sh
 go get github.com/skosovsky/routery@v0.8.0 github.com/skosovsky/routery/ext/http@v0.8.0 github.com/skosovsky/routery/integration/prompty@v0.8.0
