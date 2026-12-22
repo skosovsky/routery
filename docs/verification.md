@@ -1,11 +1,27 @@
 # Repository verification
 
+On Debian 12 or Ubuntu with Bash and root access, run `bash scripts/setup.sh` from
+the repository root. On a prepared machine use `make setup`. The script installs
+missing build prerequisites with apt when needed, checks the Linux Go archive
+against a pinned SHA-256, and installs tools under .tools/. It downloads and
+verifies the ten module graphs and the consumer fixture. No generation step
+is required. See [.env.example](../.env.example) for optional settings.
+
+Run `make check` after setup. It disables module downloads and automatic toolchain
+switching. Keep the module cache available. Loopback listeners, CGO and Git are
+required for the local tests. The published baseline in the separate E2E profile
+uses a fresh cache and requires access to proxy.golang.org and sum.golang.org.
+
 Make uses scripts/check.py for Go discovery, JSON results and scanner checks. Modules are discovered
 from go.mod files, excluding hidden directories, vendor and testdata. All commands use
 GOWORK=off. Use make release-check for the complete sequential matrix.
 
 | Command | Scope |
 |---|---|
+| `make setup` | Bootstrap pinned tools and dependencies. |
+| `make build` / `make vet` | Compile or vet each release module with read-only manifests. |
+| `make fmt` | Apply Go and golangci formatting in release modules. |
+| `make check` | Build, vet, lint, ordinary race suites and isolated consumer tests. |
 | `make modules` | List all discovered development modules. |
 | `make test` | Fresh ordinary race tests across all modules. |
 | `make test-integration` | Run the integration profile. |
@@ -26,7 +42,7 @@ result fails the profile. Empty groups still compile. Coverage uses a
 temporary profile. Benchmarks use the integration tag. The fuzz profile compiles every package, runs tests and examples unique to
 the fuzz tag, then checks seeds before each timed campaign.
 
-CI runs lint, unit, integration, e2e and the prompty consumer contracts. The full local release matrix
+CI runs make setup, make check, make test-integration and make test-e2e. The full local release matrix
 also includes live, vulnerability checks, coverage, fuzzing and benchmarks.
 
 ## Module resolution
