@@ -38,8 +38,9 @@ go version
 python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3,9) else "Python 3.9+ required")'
 export GOBIN="$tools/bin"
 # Versioned go install normally queries the proxy even on a warm cache.
+cache_proxy=$(python3 -c 'from pathlib import Path; import sys; print((Path(sys.argv[1]) / "cache/download").as_uri())' "$(go env GOMODCACHE)")
 for tool in github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0 golang.org/x/vuln/cmd/govulncheck@v1.11.0; do
-  if ! GOPROXY=off go install "$tool" 2>"$tools/install.log"; then
+  if ! GOPROXY="$cache_proxy" go install "$tool" 2>"$tools/install.log"; then
     echo "[download] $tool"
     go install "$tool"
   fi
