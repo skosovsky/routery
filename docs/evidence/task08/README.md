@@ -3,15 +3,18 @@
 The adapter targets prompty v0.17.3. The v0.17.3 and v0.18.0
 `Stream.Close` contracts request cancellation without joining the iterator.
 The adapter therefore uses the return of `Events` or the synchronous
-`Consume` callback as its completion signal. The prompty maintainer
-confirmed this contract and approved migrating `examples/host_dispatch`
-after the adapter is released.
+`Consume` callback as its completion signal. Prompty's written task 14
+contract assigns lifetime ownership to Routery in compatible builds.
+The published dependency used by `examples/host_dispatch` is still Routery
+v0.7.3. The migration was exercised in an isolated copy only.
 
 ## Consumer contracts
 
 Run `make test-prompty-consumer` to exercise the pinned Guardy and Evaly
 packages in a separate module. The module also checks Flowy and Toolsy
-context propagation in twelve parallel runs and a pre-canceled run.
+context propagation in twelve parallel runs and a pre-canceled run. Each run
+checks its context ID against both prompt metadata and tool arguments.
+Counters include calls rejected on entry.
 CI runs the same consumer tests under the race detector.
 
 The two consumers each receive a fresh stream. Strict Guardy release emits
@@ -23,10 +26,20 @@ a failing sink, a failing `Observe` callback, and cancellation while source
 cleanup and consumer return are gated separately. Both gates hold the
 bulkhead permit.
 
-An isolated copy of prompty v0.17.3 with counters at the public method
-entries recorded exactly one `Stream.Close` in each of the ten consumer
-cases. It recorded one `Events` call for each case that reached iteration,
-and zero on both configuration failures.
+[Atomic coverage counts](consumer-counts.tsv) for unmodified prompty v0.17.3
+show one `Stream.Close` per case. Both configuration failures skipped
+`Events`. All other cases entered the iterator once. Run each subtest in
+a separate process from `testdata/prompty-consumer`. For example,
+
+```sh
+GOWORK=off go test -race -count=1 -coverpkg=github.com/skosovsky/prompty \
+  -run '^TestRelease$/^guardy$/^completed$' -coverprofile=counts.out .
+grep -E '/prompty/stream.go:(236|251|252)\.' counts.out
+```
+
+The last field gives the execution count for the first statement of
+`Close`, `Events` and its returned iterator respectively. These line
+numbers apply only to v0.17.3.
 
 The same consumer contracts passed with prompty v0.18.0 in a temporary
 module. In a separate diagnostic, the legacy `GenerateText` path returned

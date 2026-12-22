@@ -269,6 +269,42 @@ func TestOpenExpires(t *testing.T) {
 	}
 }
 
+func TestCloseWhileConsumerIsPreparing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		// Arrange.
+		m := new(model)
+		s := open(t, m)
+		proceed := make(chan struct{})
+		consumed := make(chan error, 1)
+		closed := make(chan error, 1)
+		go func() {
+			consumed <- s.Consume(func(take adapter.Open) error {
+				<-proceed
+				raw, err := take()
+				if raw != nil {
+					_ = raw.Close()
+					t.Error("stream transferred after Close")
+				}
+				return err
+			})
+		}()
+		synctest.Wait()
+
+		// Act.
+		go func() { closed <- s.Close() }()
+		synctest.Wait()
+		early := len(closed) != 0
+		close(proceed)
+		err, closeErr := <-consumed, <-closed
+
+		// Assert.
+		if early || closeErr != nil || !errors.Is(err, prompty.ErrStreamConsumed) ||
+			m.starts.Load() != 0 || s.Status().State != prompty.StreamCanceled {
+			t.Fatalf("early=%t close=%v consume=%v status=%+v", early, closeErr, err, s.Status())
+		}
+	})
+}
+
 func TestRawStreamTransfersOnce(t *testing.T) {
 	// Arrange.
 	m := new(model)

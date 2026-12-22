@@ -42,6 +42,11 @@ work. Keep retries local to the operation with proven replay safety. Disable
 redirects on both HTTP clients when a second send is forbidden. See the
 [installed consumer comparison](docs/evidence/task15/README.md).
 
+For [lazy prompty streams](integration/prompty/example_test.go), choose one
+reader per invocation. Iterate `Events` directly or use `Consume` for a
+synchronous Guardy or Evaly consumer. Call `Cancel` inside callbacks and
+defer `result.Lifetime.Close()` outside them. Check the final provider
+outcome before releasing buffered text. See the [ownership contract](docs/migration.md#prompty-stream-ownership).
 
 Start with this complete core program:
 

@@ -1,0 +1,11 @@
+consumer	scenario	Close	Events	iteration
+evaly	completed	1	1	1
+evaly	failure	1	1	1
+evaly	incomplete	1	1	1
+evaly	invalid	1	0	0
+evaly	refusal	1	1	1
+guardy	completed	1	1	1
+guardy	failure	1	1	1
+guardy	incomplete	1	1	1
+guardy	invalid	1	0	0
+guardy	refusal	1	1	1

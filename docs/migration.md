@@ -466,9 +466,10 @@ Close prevents dispatch. During consumption the bulkhead permit remains held
 until the iterator or synchronous callback returns, including deferred cleanup.
 A non-cooperative source can hold the permit indefinitely after cancellation.
 
-The prompty maintainer approved migrating `examples/host_dispatch` after
-the adapter is released. Replace the example's local `OwnStream` bridge
-with the routed payload and its lifetime at that point.
+Prompty's consumer contract assigns stream ownership to Routery in compatible
+builds. When updating `examples/host_dispatch` from Routery v0.7.3 to a release
+with this adapter, replace the example's local `OwnStream` bridge with the
+routed payload and its lifetime. Use `Cancel` inside event handlers.
 
 Run `make test-prompty-consumer` for the isolated consumer checks.
 See the [verification results](evidence/task08/README.md).

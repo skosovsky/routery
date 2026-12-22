@@ -3,7 +3,7 @@ package compat_test
 import (
 	"context"
 	"errors"
-	"iter"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -17,31 +17,19 @@ import (
 
 type contextKey struct{}
 type fakeModel struct {
-	calls       atomic.Int64
-	streamCalls atomic.Int64
+	textModel
+	calls atomic.Int64
 }
 
 func (m *fakeModel) Execute(ctx context.Context, exec *prompty.PromptExecution) (*prompty.Response, error) {
+	m.calls.Add(1)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if ctx.Value(contextKey{}) != "tenant-a" {
+	if ctx.Value(contextKey{}) != exec.Metadata.ID {
 		return nil, errors.New("lost scope")
 	}
-	m.calls.Add(1)
 	return &prompty.Response{Outcome: prompty.OutcomeCompleted}, nil
-}
-func (m *fakeModel) ExecuteStream(ctx context.Context, exec *prompty.PromptExecution, mode prompty.StreamMode) *prompty.Stream {
-	return prompty.NewStream(ctx, mode, func(ctx context.Context) iter.Seq2[*prompty.ResponseChunk, error] {
-		return func(yield func(*prompty.ResponseChunk, error) bool) {
-			m.streamCalls.Add(1)
-			if err := ctx.Err(); err != nil {
-				yield(nil, err)
-				return
-			}
-			yield(&prompty.ResponseChunk{Kind: prompty.StreamFinish, Outcome: prompty.OutcomeCompleted}, nil)
-		}
-	})
 }
 
 var _ prompty.Invoker = (*fakeModel)(nil)
@@ -54,14 +42,17 @@ func TestFlowRouterPromptyToolsyConcurrentRuns(t *testing.T) {
 	type result struct {
 		Y int `json:"y"`
 	}
-	type state struct{ Done bool }
+	type state struct {
+		Run  int
+		Done bool
+	}
 	var toolCalls atomic.Int64
 	m := &fakeModel{}
 	tool, err := toolsy.NewTool("double", "double", func(ctx context.Context, _ *toolsy.RunEnv, a args) (result, error) {
-		if ctx.Value(contextKey{}) != "tenant-a" {
+		toolCalls.Add(1)
+		if ctx.Value(contextKey{}) != strconv.Itoa(a.X) {
 			return result{}, errors.New("lost tool scope")
 		}
-		toolCalls.Add(1)
 		return result{a.X * 2}, nil
 	})
 	if err != nil {
@@ -75,12 +66,14 @@ func TestFlowRouterPromptyToolsyConcurrentRuns(t *testing.T) {
 
 	builder := flowy.NewGraph[state, flowy.NoEffect](func(_ state, next state) state { return next })
 	builder.AddNode("invoke", func(ctx context.Context, s state) (state, flowy.Directive, error) {
-		_, e := routery.InvokeRouteHandler(ctx, &prompty.PromptExecution{}, leaf)
+		id := strconv.Itoa(s.Run)
+		exec := &prompty.PromptExecution{Metadata: prompty.PromptMetadata{ID: id}}
+		_, e := routery.InvokeRouteHandler(ctx, exec, leaf)
 		if e != nil {
 			return s, flowy.Fail("model"), e
 		}
-		e = registry.Execute(ctx, toolsy.ToolCall{ToolName: "double", Input: toolsy.ToolInput{CallID: "call", ArgsJSON: []byte(`{"x":3}`)}}, func(c toolsy.Chunk) error {
-			if string(c.Data) != `{"y":6}` {
+		e = registry.Execute(ctx, toolsy.ToolCall{ToolName: "double", Input: toolsy.ToolInput{CallID: id, ArgsJSON: []byte(`{"x":` + id + `}`)}}, func(c toolsy.Chunk) error {
+			if string(c.Data) != `{"y":`+strconv.Itoa(s.Run*2)+`}` {
 				return errors.New("bad result")
 			}
 			return nil
@@ -88,7 +81,8 @@ func TestFlowRouterPromptyToolsyConcurrentRuns(t *testing.T) {
 		if e != nil {
 			return s, flowy.Fail("tool"), e
 		}
-		return state{true}, flowy.End(), nil
+		s.Done = true
+		return s, flowy.End(), nil
 	})
 	builder.SetEntryPoint("invoke")
 	builder.AllowNoOutgoingRoute("invoke")
@@ -96,12 +90,14 @@ func TestFlowRouterPromptyToolsyConcurrentRuns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := context.WithValue(context.Background(), contextKey{}, "tenant-a")
+	ctx := t.Context()
 	// Act.
 	var wg sync.WaitGroup
 	for i := 0; i < 12; i++ {
 		wg.Go(func() {
-			r, e := graph.NewRunner(nil).Start(ctx, "run", state{})
+			id := strconv.Itoa(i)
+			run := context.WithValue(ctx, contextKey{}, id)
+			r, e := graph.NewRunner(nil).Start(run, id, state{Run: i})
 			if e != nil || !r.State.Done {
 				t.Errorf("result=%+v err=%v", r, e)
 			}
