@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/segmentio/kafka-go v0.4.51
-	github.com/skosovsky/routery v0.0.0
+	github.com/skosovsky/routery v0.8.1
 )
 
 require (
@@ -14,5 +14,3 @@ require (
 	github.com/xdg-go/scram v1.4.1 // indirect
 	golang.org/x/net v0.65.0 // indirect
 )
-
-replace github.com/skosovsky/routery => ../..

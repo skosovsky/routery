@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/skosovsky/prompty v0.17.3
-	github.com/skosovsky/routery v0.0.0
+	github.com/skosovsky/routery v0.8.1
 )
 
 require (
@@ -18,5 +18,3 @@ require (
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
 )
-
-replace github.com/skosovsky/routery => ../..

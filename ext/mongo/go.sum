@@ -8,6 +8,8 @@ github.com/klauspost/compress v1.21.0 h1:sGk6j2IOVftytfzKQhHFlCqk29knNsn5S4tp4k0
 github.com/klauspost/compress v1.21.0/go.mod h1:LUdAzn7YLVvxLpc7y3V1m40wESHTgc1422pwwBSKYuI=
 github.com/montanaflynn/stats v0.16.1 h1:cVRPAVTC44/WowcZtJBg/OluvXxpw48DK2hFbqK2qdM=
 github.com/montanaflynn/stats v0.16.1/go.mod h1:xmkP2Ib5njMgVeJreDr/tf5J0G+/i/ijWpSH/3IBRsE=
+github.com/skosovsky/routery v0.8.1 h1:Ze0aLnSfMGc6xGMkpstP9rnh3xD1AcR3Xead0mFqpbw=
+github.com/skosovsky/routery v0.8.1/go.mod h1:MQCRDJ0HpdJcvA3FdA3omXB6zfKiIswx8KjMjyK8zfo=
 github.com/xdg-go/scram v1.4.1 h1:x3qp/I7hXBlbgMTMqgHMukqCCx9SQvZ8nMJt9DImeAs=
 github.com/xdg-go/scram v1.4.1/go.mod h1:ub4q7MX1RfBdKrgKFD5JruME5HhYHMGBQ3tCkAh8xjo=
 github.com/xdg-go/stringprep v1.0.5 h1:Rgri1XSzcg780jOCTQNt/SwPb1ALPZe68IUWLhZec4E=

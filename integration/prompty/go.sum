@@ -16,6 +16,8 @@ github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 h1:1EYB5IzjZawrrnELUi78f9fPu57Hu
 github.com/santhosh-tekuri/jsonschema/v6 v6.0.3/go.mod h1:JXeL+ps8p7/KNMjDQk3TCwPpBy0wYklyWTfbkIzdIFU=
 github.com/skosovsky/prompty v0.17.3 h1:lFxNyGu51Uw21xBeQ4JRl+w8sKHqsD4H4Rmhr9O0R6k=
 github.com/skosovsky/prompty v0.17.3/go.mod h1:GbdgRLCWq9qDeOO5Y4DszLR4XeWTkOOnejVTFaC4a4k=
+github.com/skosovsky/routery v0.8.1 h1:Ze0aLnSfMGc6xGMkpstP9rnh3xD1AcR3Xead0mFqpbw=
+github.com/skosovsky/routery v0.8.1/go.mod h1:MQCRDJ0HpdJcvA3FdA3omXB6zfKiIswx8KjMjyK8zfo=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
 github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
 go.uber.org/goleak v1.3.0 h1:2K3zAYmnTNqV73imy9J1T3WC+gmCePx2hEGkimedGto=
