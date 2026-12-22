@@ -36,3 +36,12 @@ Thumbs.db
 # Build
 /dist
 /bin
+
+# Local environment overrides and agent workspaces
+.env.*
+!.env.example
+.cursor/
+.cache/
+.tools/
+__pycache__/
+*.pyc
