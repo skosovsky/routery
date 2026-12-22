@@ -27,6 +27,8 @@ Use [verification](verification.md) and the [release runbook](release/runbook.md
 - [Задачи](tasks/) и [соответствие старым номерам](history/task-sources/index.md). Старые спецификации и исходные чекбоксы внутри цитат сохранены для истории. Текущий статус задаёт заголовок карточки.
 - [Эксперименты с отправкой](dispatch-experiments.md) и [материалы выпуска v0.8.0](releases/v0.8.0/NOTICE.md).
 
+- [Аудит среды и настройки облака](ai-native-audit.md)
+
 ### Новая задача
 
 Один файл в `docs/tasks/NNNN-latin-slug.md`. Выбери следующий свободный номер. Сохраняй ведущие нули в ID. В created укажи дату создания карточки. Укажи priority из high, medium, low и status из todo, in-progress, blocked, done. Для blocked опиши препятствие и условие продолжения. При завершении добавь в заметки ссылку на коммит реализации и результаты проверок.
