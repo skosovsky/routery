@@ -1,4 +1,6 @@
 export GOWORK := off
+export PATH := $(CURDIR)/.tools/go/bin:$(CURDIR)/.tools/bin:$(PATH)
+.DEFAULT_GOAL := test
 export GIT_ALLOW_PROTOCOL := https:file
 MODULES := $(sort $(patsubst ./%,%,$(shell find . -type d \( -name '.*' ! -name '.' -o -name vendor -o -name testdata \) -prune -o -type f -name go.mod -exec dirname {} \;)))
 
@@ -75,3 +77,22 @@ release-resume:
 # Archive a successfully published and verified release.
 release-finish:
 	@./scripts/release.sh finish
+
+.PHONY: setup build vet fmt check
+setup:
+	bash scripts/setup.sh
+
+build vet fmt:
+	@set -e; for module in $(MODULES); do \
+		printf '\n[%s] %s\n' '$@' "$$module"; \
+		(cd "$$module" && case "$@" in \
+			fmt) go fmt ./... && golangci-lint fmt ./... ;; \
+			*) go $@ -mod=readonly ./... ;; \
+		esac); \
+	done
+
+# The published-baseline E2E uses a fresh module cache and needs network.
+check:
+	@set -e; for target in build vet lint test test-prompty-consumer; do \
+		GOPROXY=off GOTOOLCHAIN=local $(MAKE) --no-print-directory "$$target"; \
+	done
