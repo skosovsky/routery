@@ -8,6 +8,14 @@ on:
 permissions:
   contents: read
 env:
+  GIT_ALLOW_PROTOCOL: 'https:file'
+  GIT_CONFIG_COUNT: '3'
+  GIT_CONFIG_KEY_0: commit.gpgSign
+  GIT_CONFIG_VALUE_0: 'false'
+  GIT_CONFIG_KEY_1: tag.gpgSign
+  GIT_CONFIG_VALUE_1: 'false'
+  GIT_CONFIG_KEY_2: push.gpgSign
+  GIT_CONFIG_VALUE_2: 'false'
   GOWORK: 'off'
   CGO_ENABLED: '1'
   GO_VERSION: '1.27.5'

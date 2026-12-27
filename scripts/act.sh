@@ -3,6 +3,18 @@ set -euo pipefail
 git_unsigned() {
   git -c commit.gpgSign=false -c tag.gpgSign=false -c push.gpgSign=false "$@"
 }
+# Preserve the caller's Git overrides for host subprocesses only.
+git_env=()
+for ((i=0; i<${GIT_CONFIG_COUNT:-0}; i++)); do
+  key=GIT_CONFIG_KEY_$i
+  value=GIT_CONFIG_VALUE_$i
+  git_env+=("$key=${!key}" "$value=${!value}")
+done
+for key in commit.gpgSign tag.gpgSign push.gpgSign; do
+  git_env+=("GIT_CONFIG_KEY_$i=$key" "GIT_CONFIG_VALUE_$i=false")
+  i=$((i+1))
+done
+git_env+=("GIT_CONFIG_COUNT=$i")
 sha=$(git_unsigned rev-parse HEAD)
 image=catthehacker/ubuntu@sha256:6a02a73c40afee2b08159858a4c57fc1977da4c6f53a2e9b807f7677f16616f1
 arch=linux/arm64
@@ -42,8 +54,7 @@ for kind in pr main tag; do
   echo "check $sha $event $ref $image $arch"
   code=0
   (cd "$dir" && env -i PATH="$PATH" HOME="$tmp/home" DOCKER_HOST="$socket" GIT_ALLOW_PROTOCOL=https:file \
-    GIT_CONFIG_COUNT=3 GIT_CONFIG_KEY_0=commit.gpgSign GIT_CONFIG_KEY_1=tag.gpgSign GIT_CONFIG_KEY_2=push.gpgSign \
-    GIT_CONFIG_VALUE_0=false GIT_CONFIG_VALUE_1=false GIT_CONFIG_VALUE_2=false \
+    "${git_env[@]}" \
     act "$event" --local-repository "$setup_ref=$tmp/action" -W .github/workflows/ci.yml -e "$tmp/event.json" --container-architecture "$arch" \
     --container-daemon-socket=- --pull=false -P "ubuntu-latest=$image" \
     --env-file /dev/null --input-file /dev/null --var-file /dev/null --secret-file /dev/null) || code=$?
