@@ -380,3 +380,15 @@ func readStream(s *adapter.Stream, handoff bool) {
 		return nil
 	})
 }
+
+func TestRefusalPreservesOutcome(t *testing.T) {
+	// Arrange.
+	response := &prompty.Response{Outcome: prompty.OutcomeRefusal}
+	invoker := syncModel{model: new(model), response: response}
+	// Act.
+	result, err := routery.InvokeRouteHandler(t.Context(), new(prompty.PromptExecution), adapter.Execute(invoker))
+	// Assert.
+	if err != nil || result.Payload != response || result.Payload.Outcome != prompty.OutcomeRefusal {
+		t.Fatalf("result=%+v err=%v", result, err)
+	}
+}

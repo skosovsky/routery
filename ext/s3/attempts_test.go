@@ -148,3 +148,50 @@ func TestPreparedPutNeedsEvidence(t *testing.T) {
 		t.Fatalf("uploads=%v err=%v", api.uploads, err)
 	}
 }
+
+type lostPutPeer struct {
+	bodies []string
+}
+
+func (p *lostPutPeer) Do(req *http.Request) (*http.Response, error) {
+	defer req.Body.Close()
+	body, err := io.ReadAll(req.Body)
+	if err != nil {
+		return nil, err
+	}
+	p.bodies = append(p.bodies, string(body))
+	return nil, io.ErrUnexpectedEOF
+}
+
+func TestSDKLostPut(t *testing.T) {
+	t.Parallel()
+	// Arrange.
+	peer := &lostPutPeer{}
+	client := s3.New(s3.Options{
+		Region: "us-east-1", HTTPClient: peer, Retryer: aws.NopRetryer{}, Credentials: aws.AnonymousCredentials{},
+	})
+	req, err := PreparePutRequest(t.Context(), &s3.PutObjectInput{
+		Bucket: aws.String("fixture"), Key: aws.String("key"), Body: strings.NewReader("payload"),
+	}, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	retry := routery.RetryIf[PutRequest, routery.BasicKind, routery.BasicReason, *s3.PutObjectOutput](
+		3,
+		0,
+		RetryPolicy[PutRequest](nil),
+	)
+	handler := retry(NewPutObjectRouteHandler(client))
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	// Act.
+	_, stopped := routery.InvokeRouteHandler(ctx, req, handler)
+	canceledCalls := len(peer.bodies)
+	_, lost := routery.InvokeRouteHandler(t.Context(), req, handler)
+	// Assert.
+	if !errors.Is(stopped, context.Canceled) || canceledCalls != 0 || !errors.Is(lost, io.ErrUnexpectedEOF) ||
+		len(peer.bodies) != 1 ||
+		peer.bodies[0] != "payload" {
+		t.Fatalf("cancel=%v sends=%d lost=%v bodies=%q", stopped, canceledCalls, lost, peer.bodies)
+	}
+}
