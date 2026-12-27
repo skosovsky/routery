@@ -3,7 +3,7 @@ module github.com/skosovsky/routery/ext/grpc
 go 1.27.5
 
 require (
-	github.com/skosovsky/routery v0.0.0
+	github.com/skosovsky/routery v0.9.0
 	google.golang.org/grpc v1.86.0
 )
 
@@ -14,5 +14,3 @@ require (
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261214173527-5f09e1c32006 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 )
-
-replace github.com/skosovsky/routery => ../..

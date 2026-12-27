@@ -3,7 +3,7 @@ module github.com/skosovsky/routery/ext/mongo
 go 1.27.5
 
 require (
-	github.com/skosovsky/routery v0.0.0
+	github.com/skosovsky/routery v0.9.0
 	go.mongodb.org/mongo-driver/v2 v2.11.0
 )
 
@@ -17,5 +17,3 @@ require (
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
 )
-
-replace github.com/skosovsky/routery => ../..
