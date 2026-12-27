@@ -7,11 +7,11 @@ Event and caller-owned attempt.Replay. A nil callback denies repetition. Host ev
 must distinguish read-only/safe duplicate effects, verified server deduplication and
 proven NotExecuted outcomes. A request ID or reproducible bytes alone proves none of
 these. Mongo checks the request and context before asking for evidence. A true
-TransactionalRequest.MongoInTransaction vetoes replay. With a session, only a known
-inactive state (None, Committed or Aborted in v1) passes this check. Starting, active,
-unrecognized and missing session internals all deny replay. The adapter also denies
-replay if a wrapper panics while exposing ClientSession or the request is a typed
-nil implementing TransactionalRequest (pointer, map, slice, channel or function). These checks precede evidence. With no session, the same
+TransactionalRequest.MongoInTransaction vetoes replay. From v0.9.0 the v2 adapter vetoes every
+explicit session before asking for evidence, including inactive, committed,
+aborted and zero sessions. A false TransactionRunning flag alone cannot prove
+that a session is safe to reuse. Typed nil transactional requests also veto
+replay. With no session, the same
 evidence requirement still applies. Disable retryReads and retryWrites for one SDK
 attempt. Close the returned Lifetime even on cancellation or partial Find errors. Use execution.Sequence when evidence
 can change asynchronously, reconciliation is needed, or physical attempts need accounting.
