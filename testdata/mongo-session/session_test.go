@@ -1,6 +1,9 @@
 package session_test
 
 import (
+	"github.com/skosovsky/routery"
+	"github.com/skosovsky/routery/policy/attempt"
+
 	"context"
 	"errors"
 	"net"
@@ -123,5 +126,42 @@ func TestMechanicalPort(t *testing.T) {
 	// Assert.
 	if matches {
 		t.Fatal("review the v2 migration boundary")
+	}
+}
+
+// Model a lost write reply, independently of driver-managed transaction retries.
+func TestLostReplyV2(t *testing.T) {
+	for _, dedup := range []bool{false, true} {
+		// Arrange
+		calls, effects := 0, 0
+		var evidence attempt.Evidence[string]
+		if dedup {
+			evidence = func(context.Context, string, error) (attempt.Event, attempt.Replay, error) {
+				return attempt.Event{
+					Identity: attempt.Identity{Operation: "effect", Attempt: "lost-response"},
+					Phase:    attempt.Terminal, Outcome: attempt.Unknown,
+				}, attempt.Replay{Retryable: true, Replayable: true, SafeDuplicate: true}, nil
+			}
+		}
+		predicate := attempt.RetryPredicate(mongo.IsNetworkError, evidence)
+		retry := routery.RetryIf[string, routery.BasicKind, routery.BasicReason, *mongo.UpdateResult](3, 0,
+			func(ctx context.Context, key string, err error) bool { return admit(ctx, predicate(ctx, key, err)) })
+		write := func(routery.RouteCall[string]) (routery.BasicRouteResult[*mongo.UpdateResult], error) {
+			calls++
+			if !dedup || effects == 0 {
+				effects++
+			}
+			return routery.AbortResult[routery.BasicKind, routery.BasicReason, *mongo.UpdateResult](), mongo.CommandError{Labels: []string{"NetworkError"}}
+		}
+		// Act
+		_, err := routery.InvokeRouteHandler(t.Context(), "effect", retry(write))
+		// Assert
+		want := 1
+		if dedup {
+			want = 3
+		}
+		if !mongo.IsNetworkError(err) || calls != want || effects != 1 {
+			t.Fatalf("dedup=%t calls=%d effects=%d err=%v", dedup, calls, effects, err)
+		}
 	}
 }

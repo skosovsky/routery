@@ -4,12 +4,10 @@ export GOWORK=off
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cp ext/mongo/go.mod ext/mongo/go.sum "$tmp/"
-cp testdata/mongo-session/session_test.go "$tmp/"
 (
- cd "$tmp"
- go mod edit -module=example.org/session -droprequire=github.com/skosovsky/routery -dropreplace=github.com/skosovsky/routery
- go mod edit -require=go.mongodb.org/mongo-driver@v1.17.10 -require=go.mongodb.org/mongo-driver/v2@v2.11.0
- go test -mod=mod -race -count=1 -v .
+ cd ext/mongo
+ go mod edit -modfile="$tmp/go.mod" -require=go.mongodb.org/mongo-driver/v2@v2.11.0
+ go test -modfile="$tmp/go.mod" -mod=mod -race -count=1 -v ../../testdata/mongo-session/session_test.go
 )
 
 profile() (

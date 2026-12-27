@@ -27,3 +27,5 @@ Go 1.27.5, GOWORK=off. Сравниваем одинаковые операци�
 В TestPublicSessions искусственная метка TransientTransactionError вызывает два входа в WithTransaction каждой версии при выключенном RetryWrites. Нет сетевых записей. CommandMonitor различает Started, Succeeded и Failed, но без ответа не доказывает отсутствие эффекта на сервере. TestLostResponseReplayEvidence в ext/mongo отдельно моделирует одну запись и потерю ответа. Без доказательства один вызов, при подтверждённой дедупликации три вызова и один эффект. Реальный повтор сетевой записи на replica set не измерялся.
 
 [MongoDB пометила v1 устаревшей](https://www.mongodb.com/community/forums/t/mongodb-go-driver-1-17-8-released/334646). Планировать переход на v2 до следующего несовместимого выпуска. Совместимость старой ветки здесь проверена только на указанном теге.
+
+TestLostReplyV2 повторяет ту же модель через RetryIf и attempt.RetryPredicate с ошибкой mongo.CommandError v2. Ожидаются пары (вызовы, эффекты) (1, 1) и (3, 1). Серверная дедупликация здесь задана условием теста. Манифесты проверенной тройки AWS и prompty v0.18.3 не содержат Deprecated. Сроки upstream-поддержки прежних версий не подтверждены.
