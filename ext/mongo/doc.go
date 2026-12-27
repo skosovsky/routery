@@ -1,8 +1,8 @@
-// Package routerymongo wraps MongoDB collection operations as [github.com/skosovsky/routery.RouteHandler]
+// Package routerymongo wraps MongoDB Driver v2 collection operations as [github.com/skosovsky/routery.RouteHandler]
 // values with an explicit [RetryPolicy].
 //
-// Retries are disabled when the context carries an active or unknown transaction state (see
-// [mongo.SessionFromContext] and the driver's session APIs) or when the request implements
+// Retries are disabled when the context carries any explicit driver session
+// (including after commit or abort) or when the request implements
 // [TransactionalRequest] with [TransactionalRequest.MongoInTransaction] true.
 //
 // Combine with [github.com/skosovsky/routery.RetryIf] for resilient CRUD calls.

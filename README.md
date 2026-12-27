@@ -6,7 +6,7 @@ Requires **Go 1.27.5 or newer**. Rebuild and retest each service with the update
 An existing binary keeps its original dependencies. Install the published root module:
 
 ```sh
-go get github.com/skosovsky/routery@v0.8.1
+go get github.com/skosovsky/routery@v0.9.0
 ```
 
 For development, run `make setup` and `make check`. See the [module map](docs/architecture.md)
@@ -18,18 +18,18 @@ and [verification guide](docs/verification.md). Local replacements are for devel
 | `github.com/skosovsky/routery/ext/http` | HTTP request/response ownership and replay |
 | `github.com/skosovsky/routery/ext/grpc` | gRPC invocation and initial stream retries |
 | `github.com/skosovsky/routery/ext/sql` | SQL rows/results |
-| `github.com/skosovsky/routery/ext/mongo` | Mongo cursors and write results |
+| `github.com/skosovsky/routery/ext/mongo` | [MongoDB Driver v2 cursors and write results](docs/releases/v0.9.0/NOTICE.md) |
 | `github.com/skosovsky/routery/ext/redis` | Caller-owned Redis command invocation |
 | `github.com/skosovsky/routery/ext/kafka` | Kafka delivery mapping |
 | `github.com/skosovsky/routery/ext/s3` | AWS S3 SDK mapping |
 | `github.com/skosovsky/routery/ext/otel` | Optional OpenTelemetry integration |
 | `github.com/skosovsky/routery/integration/prompty` | [Synchronous invocation and single-use lazy streams](docs/migration.md#prompty-stream-ownership) in v0.8.0 |
 
-All ten modules have matching v0.8.1 tags. See the [adapter compatibility checks](docs/cloud-readiness.md).
+All ten modules have matching v0.9.0 tags. See the [adapter compatibility checks](docs/cloud-readiness.md).
 Use matching versions for the root and selected adapters. For HTTP and streams,
 
 ```sh
-go get github.com/skosovsky/routery@v0.8.1 github.com/skosovsky/routery/ext/http@v0.8.1 github.com/skosovsky/routery/integration/prompty@v0.8.1
+go get github.com/skosovsky/routery@v0.9.0 github.com/skosovsky/routery/ext/http@v0.9.0 github.com/skosovsky/routery/integration/prompty@v0.9.0
 ```
 
 The host supplies the operation context, selects one retry owner and closes the

@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	consumerVersion = "v0.8.0-rc.15"
+	consumerVersion = "v0.9.0-rc.1"
 	library         = "github.com/skosovsky/routery"
 	streamAdapter   = library + "/integration/prompty"
 )
@@ -181,6 +181,10 @@ func checkInstalled(t *testing.T, root string, paths []string, version, proxy, s
 	run := func(args ...string) string { return command(t, dir, env, append([]string{"go"}, args...)...) }
 	run("mod", "tidy")
 	graph := run("list", "-m", "all")
+	if !published && (!strings.Contains(graph, "go.mongodb.org/mongo-driver/v2 v2.11.0\n") ||
+		strings.Contains(graph, "go.mongodb.org/mongo-driver v1.")) {
+		t.Fatal("candidate must select MongoDB Driver v2 only")
+	}
 	deps := run("list", "-deps", "-test", "-f", "{{if .Module}}{{.ImportPath}} {{.Module.Version}}{{end}}", "./...")
 	verifyInstalled(t, paths, dir, cache, proxy, version, graph, deps)
 	run("mod", "verify")

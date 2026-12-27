@@ -4,43 +4,53 @@ import (
 	"context"
 	"fmt"
 
-	"go.mongodb.org/mongo-driver/mongo"
-	"go.mongodb.org/mongo-driver/mongo/options"
+	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
 
 	"github.com/skosovsky/routery"
 )
 
 // FindRunner matches [*mongo.Collection.Find].
 type FindRunner interface {
-	Find(ctx context.Context, filter any, opts ...*options.FindOptions) (*mongo.Cursor, error)
+	Find(ctx context.Context, filter any, opts ...options.Lister[options.FindOptions]) (*mongo.Cursor, error)
 }
 
 // InsertOneRunner matches [*mongo.Collection.InsertOne].
 type InsertOneRunner interface {
-	InsertOne(ctx context.Context, document any, opts ...*options.InsertOneOptions) (*mongo.InsertOneResult, error)
+	InsertOne(
+		ctx context.Context,
+		document any,
+		opts ...options.Lister[options.InsertOneOptions],
+	) (*mongo.InsertOneResult, error)
 }
 
 // UpdateOneRunner matches [*mongo.Collection.UpdateOne].
 type UpdateOneRunner interface {
-	UpdateOne(ctx context.Context, filter any, update any, opts ...*options.UpdateOptions) (*mongo.UpdateResult, error)
+	UpdateOne(
+		ctx context.Context,
+		filter any,
+		update any,
+		opts ...options.Lister[options.UpdateOneOptions],
+	) (*mongo.UpdateResult, error)
 }
 
 // DeleteOneRunner matches [*mongo.Collection.DeleteOne].
 type DeleteOneRunner interface {
-	DeleteOne(ctx context.Context, filter any, opts ...*options.DeleteOptions) (*mongo.DeleteResult, error)
+	DeleteOne(
+		ctx context.Context,
+		filter any,
+		opts ...options.Lister[options.DeleteOneOptions],
+	) (*mongo.DeleteResult, error)
 }
 
 // NewFindRouteHandler wraps coll.Find.
 func NewFindRouteHandler(coll FindRunner) routery.BasicRouteHandler[FindRequest, *mongo.Cursor] {
-	if coll == nil {
+	if coll == nil || typedNil(coll) {
 		return invalidFindRouteHandler(nilCollectionError())
 	}
 
 	return func(call routery.RouteCall[FindRequest]) (routery.BasicRouteResult[*mongo.Cursor], error) {
-		var opts []*options.FindOptions
-		if call.Request.Options != nil {
-			opts = append(opts, call.Request.Options)
-		}
+		opts := driverOptions(call.Request.Options)
 		cursor, err := coll.Find(call.Context, call.Request.Filter, opts...)
 		if err != nil && cursor == nil {
 			return routery.AbortResult[routery.BasicKind, routery.BasicReason, *mongo.Cursor](), err
@@ -60,15 +70,12 @@ func NewFindRouteHandler(coll FindRunner) routery.BasicRouteHandler[FindRequest,
 func NewInsertOneRouteHandler(
 	coll InsertOneRunner,
 ) routery.BasicRouteHandler[InsertOneRequest, *mongo.InsertOneResult] {
-	if coll == nil {
+	if coll == nil || typedNil(coll) {
 		return invalidInsertRouteHandler(nilCollectionError())
 	}
 
 	return func(call routery.RouteCall[InsertOneRequest]) (routery.BasicRouteResult[*mongo.InsertOneResult], error) {
-		var opts []*options.InsertOneOptions
-		if call.Request.Options != nil {
-			opts = append(opts, call.Request.Options)
-		}
+		opts := driverOptions(call.Request.Options)
 		result, err := coll.InsertOne(call.Context, call.Request.Document, opts...)
 		if err != nil && result == nil {
 			return routery.AbortResult[routery.BasicKind, routery.BasicReason, *mongo.InsertOneResult](), err
@@ -80,15 +87,12 @@ func NewInsertOneRouteHandler(
 
 // NewUpdateOneRouteHandler wraps coll.UpdateOne.
 func NewUpdateOneRouteHandler(coll UpdateOneRunner) routery.BasicRouteHandler[UpdateOneRequest, *mongo.UpdateResult] {
-	if coll == nil {
+	if coll == nil || typedNil(coll) {
 		return invalidUpdateRouteHandler(nilCollectionError())
 	}
 
 	return func(call routery.RouteCall[UpdateOneRequest]) (routery.BasicRouteResult[*mongo.UpdateResult], error) {
-		var opts []*options.UpdateOptions
-		if call.Request.Options != nil {
-			opts = append(opts, call.Request.Options)
-		}
+		opts := driverOptions(call.Request.Options)
 		result, err := coll.UpdateOne(call.Context, call.Request.Filter, call.Request.Update, opts...)
 		if err != nil && result == nil {
 			return routery.AbortResult[routery.BasicKind, routery.BasicReason, *mongo.UpdateResult](), err
@@ -100,15 +104,12 @@ func NewUpdateOneRouteHandler(coll UpdateOneRunner) routery.BasicRouteHandler[Up
 
 // NewDeleteOneRouteHandler wraps coll.DeleteOne.
 func NewDeleteOneRouteHandler(coll DeleteOneRunner) routery.BasicRouteHandler[DeleteOneRequest, *mongo.DeleteResult] {
-	if coll == nil {
+	if coll == nil || typedNil(coll) {
 		return invalidDeleteRouteHandler(nilCollectionError())
 	}
 
 	return func(call routery.RouteCall[DeleteOneRequest]) (routery.BasicRouteResult[*mongo.DeleteResult], error) {
-		var opts []*options.DeleteOptions
-		if call.Request.Options != nil {
-			opts = append(opts, call.Request.Options)
-		}
+		opts := driverOptions(call.Request.Options)
 		result, err := coll.DeleteOne(call.Context, call.Request.Filter, opts...)
 		if err != nil && result == nil {
 			return routery.AbortResult[routery.BasicKind, routery.BasicReason, *mongo.DeleteResult](), err
@@ -144,4 +145,12 @@ func invalidDeleteRouteHandler(err error) routery.BasicRouteHandler[DeleteOneReq
 	return func(routery.RouteCall[DeleteOneRequest]) (routery.BasicRouteResult[*mongo.DeleteResult], error) {
 		return routery.AbortResult[routery.BasicKind, routery.BasicReason, *mongo.DeleteResult](), err
 	}
+}
+
+// An optional nil builder becomes a non-nil interface when assigned to Lister.
+func driverOptions[T any](opt options.Lister[T]) []options.Lister[T] {
+	if opt == nil || typedNil(opt) {
+		return nil
+	}
+	return []options.Lister[T]{opt}
 }

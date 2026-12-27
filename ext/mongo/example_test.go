@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 
-	"go.mongodb.org/mongo-driver/mongo"
-	"go.mongodb.org/mongo-driver/mongo/options"
+	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
 
 	"github.com/skosovsky/routery"
 	routerymongo "github.com/skosovsky/routery/ext/mongo"
@@ -14,7 +14,11 @@ import (
 
 type noopFind struct{}
 
-func (noopFind) Find(ctx context.Context, filter any, opts ...*options.FindOptions) (*mongo.Cursor, error) {
+func (noopFind) Find(
+	ctx context.Context,
+	filter any,
+	opts ...options.Lister[options.FindOptions],
+) (*mongo.Cursor, error) {
 	_ = ctx
 	_ = filter
 	_ = opts

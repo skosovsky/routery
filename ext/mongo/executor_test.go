@@ -7,8 +7,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"go.mongodb.org/mongo-driver/mongo"
-	"go.mongodb.org/mongo-driver/mongo/options"
+	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
 
 	"github.com/skosovsky/routery"
 )
@@ -19,7 +19,11 @@ type fakeFind struct {
 	err    error
 }
 
-func (f *fakeFind) Find(ctx context.Context, filter any, opts ...*options.FindOptions) (*mongo.Cursor, error) {
+func (f *fakeFind) Find(
+	ctx context.Context,
+	filter any,
+	opts ...options.Lister[options.FindOptions],
+) (*mongo.Cursor, error) {
 	f.calls.Add(1)
 	_ = ctx
 	_ = filter
@@ -121,7 +125,7 @@ func TestNewUpdateOneRouteHandlerDelegates(t *testing.T) {
 	ex := NewUpdateOneRouteHandler(fu)
 	want := errors.New("up")
 	fu.err = want
-	opt := options.Update().SetUpsert(true)
+	opt := options.UpdateOne().SetUpsert(true)
 	_, err := routery.InvokeRouteHandler(context.Background(), UpdateOneRequest{
 		Filter:  map[string]any{},
 		Update:  map[string]any{"$set": map[string]int{"a": 1}},
@@ -141,7 +145,7 @@ func TestNewDeleteOneRouteHandlerDelegates(t *testing.T) {
 	ex := NewDeleteOneRouteHandler(fd)
 	want := errors.New("del")
 	fd.err = want
-	opt := options.Delete().SetComment("d")
+	opt := options.DeleteOne().SetComment("d")
 	_, err := routery.InvokeRouteHandler(
 		context.Background(),
 		DeleteOneRequest{Filter: map[string]any{}, Options: opt},
@@ -164,7 +168,7 @@ type fakeInsert struct {
 func (f *fakeInsert) InsertOne(
 	ctx context.Context,
 	document any,
-	opts ...*options.InsertOneOptions,
+	opts ...options.Lister[options.InsertOneOptions],
 ) (*mongo.InsertOneResult, error) {
 	f.calls++
 	_ = ctx
@@ -196,7 +200,7 @@ func (f *fakeUpdate) UpdateOne(
 	ctx context.Context,
 	filter any,
 	update any,
-	opts ...*options.UpdateOptions,
+	opts ...options.Lister[options.UpdateOneOptions],
 ) (*mongo.UpdateResult, error) {
 	f.calls++
 	_ = ctx
@@ -224,7 +228,7 @@ type fakeDelete struct {
 func (f *fakeDelete) DeleteOne(
 	ctx context.Context,
 	filter any,
-	opts ...*options.DeleteOptions,
+	opts ...options.Lister[options.DeleteOneOptions],
 ) (*mongo.DeleteResult, error) {
 	f.calls++
 	_ = ctx
@@ -305,5 +309,26 @@ func TestWritesRetainPartialResultsOnError(t *testing.T) {
 				t.Fatalf("lost original error: %v", err)
 			}
 		}
+	}
+}
+
+var (
+	_ FindRunner      = (*mongo.Collection)(nil)
+	_ InsertOneRunner = (*mongo.Collection)(nil)
+	_ UpdateOneRunner = (*mongo.Collection)(nil)
+	_ DeleteOneRunner = (*mongo.Collection)(nil)
+)
+
+func TestDriverOptions(t *testing.T) {
+	t.Parallel()
+	// Arrange.
+	var absent *options.FindOptionsBuilder
+	present := options.Find().SetBatchSize(42)
+	// Act.
+	omitted := driverOptions[options.FindOptions](absent)
+	supplied := driverOptions[options.FindOptions](present)
+	// Assert.
+	if len(omitted) != 0 || len(supplied) != 1 || supplied[0] != present {
+		t.Fatal("option identity or cardinality changed")
 	}
 }

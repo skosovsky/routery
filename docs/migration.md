@@ -397,11 +397,11 @@ See the [local attempt measurements](evidence/task05/README.md).
 
 ### Storage retries and partial results
 
-- MongoDB stays on v1.17.10. Set `options.Client().SetRetryReads(false).SetRetryWrites(false)` when the host owns attempts. A session wrapper must expose a usable ClientSession with a known inactive state before RetryPolicy can consult evidence. An active TransactionalRequest always vetoes replay. Close any Find lifetime even after cancellation or a partial error.
+- [MongoDB Driver v2 migration](releases/v0.9.0/NOTICE.md). Use v2.11.0 types and option builders. Set `options.Client().SetRetryReads(false).SetRetryWrites(false)` when the host owns attempts. Any explicit v2 session or active TransactionalRequest vetoes routery retries. Close the Find lifetime before ending the session, even on cancellation or partial failure.
 - Kafka writers need `MaxAttempts: 1`, `Async: false` and an acknowledgement mode such as `kafka.RequireAll` for one synchronous writer attempt. Inspect each MessageResult by index before rebuilding a batch. Keep WriterData alive and immutable through Completion even if WriteMessages returned on cancellation.
 - Count database/sql driver calls separately. A DB operation can replace a bad connection on driver.ErrBadConn inside one handler invocation. DefaultRetryPolicy refuses transactional failures. Check Rows.Err after iteration and close the result lifetime to return the routing slot.
 
-See the [local adapter checks](evidence/task06/README.md) for the MongoDB v2 decision and observed counts.
+See the [local adapter checks](evidence/task06/README.md) for the historical v0.8.x decision and observed counts.
 
 ### One OpenTelemetry SDK per application
 

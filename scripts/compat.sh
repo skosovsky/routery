@@ -6,7 +6,7 @@ trap 'rm -rf "$tmp"' EXIT
 cp ext/mongo/go.mod ext/mongo/go.sum "$tmp/"
 (
  cd ext/mongo
- go mod edit -modfile="$tmp/go.mod" -require=go.mongodb.org/mongo-driver/v2@v2.11.0
+ go mod edit -modfile="$tmp/go.mod" -require=go.mongodb.org/mongo-driver@v1.17.10 -require=github.com/montanaflynn/stats@v0.16.1
  go test -modfile="$tmp/go.mod" -mod=mod -race -count=1 -v ../../testdata/mongo-session/session_test.go
 )
 

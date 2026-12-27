@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"go.mongodb.org/mongo-driver/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
 func TestIsTransientError(t *testing.T) {

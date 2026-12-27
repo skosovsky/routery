@@ -7,7 +7,7 @@ import (
 	"github.com/skosovsky/routery"
 	"github.com/skosovsky/routery/policy/attempt"
 
-	"go.mongodb.org/mongo-driver/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
 const (
@@ -66,12 +66,13 @@ func isMongoAuthOrValidationCode(code int) bool {
 	}
 }
 
-// RetryPolicy requires explicit host evidence and refuses active or unknown transaction states.
+// RetryPolicy requires explicit host evidence and refuses every explicit session.
+// TransactionRunning alone cannot distinguish inactive and incomplete sessions.
 // Without a session, a TransactionalRequest can still veto replay.
 func RetryPolicy[Req any](evidence attempt.Evidence[Req]) routery.RetryPredicate[Req] {
 	predicate := attempt.RetryPredicate(IsTransientError, evidence)
 	return func(ctx context.Context, req Req, err error) bool {
-		if !sessionAllowsRetry(ctx) || transactionFromRequest(req) {
+		if mongo.SessionFromContext(ctx) != nil || transactionFromRequest(req) {
 			return false
 		}
 		return predicate(ctx, req, err)

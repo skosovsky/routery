@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"go.mongodb.org/mongo-driver/mongo"
-	"go.mongodb.org/mongo-driver/mongo/options"
+	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
 
 	"github.com/skosovsky/routery"
 	"github.com/skosovsky/routery/policy/attempt"
@@ -67,7 +67,12 @@ type lostUpdate struct {
 	dedup          bool
 }
 
-func (writer *lostUpdate) UpdateOne(context.Context, any, any, ...*options.UpdateOptions) (*mongo.UpdateResult, error) {
+func (writer *lostUpdate) UpdateOne(
+	context.Context,
+	any,
+	any,
+	...options.Lister[options.UpdateOneOptions],
+) (*mongo.UpdateResult, error) {
 	*writer.calls++
 	if !writer.dedup || *writer.effects == 0 {
 		*writer.effects++
@@ -91,7 +96,7 @@ type partialFind struct {
 	err    error
 }
 
-func (fixture partialFind) Find(context.Context, any, ...*options.FindOptions) (*mongo.Cursor, error) {
+func (fixture partialFind) Find(context.Context, any, ...options.Lister[options.FindOptions]) (*mongo.Cursor, error) {
 	return fixture.cursor, fixture.err
 }
 func TestPartialCursorRetainsLifetimeOnError(t *testing.T) {
