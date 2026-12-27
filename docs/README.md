@@ -4,6 +4,7 @@ Start with the runnable [core quickstart](../README.md) and [root examples](../e
 
 | Guide | Public contract |
 | --- | --- |
+| [Dependency profiles](cloud-readiness.md) | MongoDB sessions, S3 attempts and Prompty versions |
 | [Verification](verification.md) | Make gates, profiles and prerequisites |
 | [Release](release/runbook.md) | Source/candidate publication and recovery |
 | [Routing and health](routing-contracts.md) | Deterministic tables, fingerprints, validation, breaker health |

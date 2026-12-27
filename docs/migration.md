@@ -424,7 +424,7 @@ See [the lifecycle example](../ext/otel/lifecycle_example_test.go) and
 
 Import `github.com/skosovsky/routery/integration/prompty` as `adapter`.
 The module targets prompty v0.17.3. The same ownership contract applies to
-v0.18.0, where `Stream.Close` also requests cancellation without waiting.
+v0.18.3, where `Stream.Close` also requests cancellation without waiting.
 The core and other adapters have no dependency on prompty.
 
 Pass a configured `prompty.Invoker` to `adapter.Execute`. It receives the

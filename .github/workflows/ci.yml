@@ -34,3 +34,5 @@ jobs:
         run: make test-integration
       - name: End-to-end tests including Prompty consumers
         run: make test-e2e
+      - name: Compare adapter dependency profiles
+        run: make compat

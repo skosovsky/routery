@@ -6,7 +6,7 @@ Requires **Go 1.27.5 or newer**. Rebuild and retest each service with the update
 An existing binary keeps its original dependencies. Install the published root module:
 
 ```sh
-go get github.com/skosovsky/routery@v0.8.0
+go get github.com/skosovsky/routery@v0.8.1
 ```
 
 For development, run `make setup` and `make check`. See the [module map](docs/architecture.md)
@@ -25,11 +25,11 @@ and [verification guide](docs/verification.md). Local replacements are for devel
 | `github.com/skosovsky/routery/ext/otel` | Optional OpenTelemetry integration |
 | `github.com/skosovsky/routery/integration/prompty` | [Synchronous invocation and single-use lazy streams](docs/migration.md#prompty-stream-ownership) in v0.8.0 |
 
-The [v0.8.0 release](docs/releases/v0.8.0/NOTICE.md) includes all ten modules.
+All ten modules have matching v0.8.1 tags. See the [adapter compatibility checks](docs/cloud-readiness.md).
 Use matching versions for the root and selected adapters. For HTTP and streams,
 
 ```sh
-go get github.com/skosovsky/routery@v0.8.0 github.com/skosovsky/routery/ext/http@v0.8.0 github.com/skosovsky/routery/integration/prompty@v0.8.0
+go get github.com/skosovsky/routery@v0.8.1 github.com/skosovsky/routery/ext/http@v0.8.1 github.com/skosovsky/routery/integration/prompty@v0.8.1
 ```
 
 The host supplies the operation context, selects one retry owner and closes the

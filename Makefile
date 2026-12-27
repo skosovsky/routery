@@ -96,3 +96,10 @@ check:
 	@set -e; for target in build vet lint test test-prompty-consumer; do \
 		GOPROXY=off GOTOOLCHAIN=local $(MAKE) --no-print-directory "$$target"; \
 	done
+
+.PHONY: act compat
+act:
+	bash scripts/act.sh
+
+compat:
+	bash scripts/compat.sh

@@ -42,7 +42,7 @@ result fails the profile. Empty groups still compile. Coverage uses a
 temporary profile. Benchmarks use the integration tag. The fuzz profile compiles every package, runs tests and examples unique to
 the fuzz tag, then checks seeds before each timed campaign.
 
-CI runs make setup, make check, make test-integration and make test-e2e. The full local release matrix
+Local CI runs make setup, make check, make test-integration, make test-e2e and make compat. The full local release matrix
 also includes live, vulnerability checks, coverage, fuzzing and benchmarks.
 
 ## Module resolution
@@ -146,7 +146,7 @@ running this profile with credentials.
 
 CI pins Go 1.27.5 and golangci-lint 2.16.0, caches every module's go.sum and runs
 `go mod download` in every discovered module. Unlike `download all`, this does not
-fetch the test dependency graph of third-party modules or require adding its sums. It runs the four gates sequentially on Linux.
+fetch the test dependency graph of third-party modules or require adding its sums. It runs the gates sequentially on Linux.
 The regular .golangci.yml groups routery imports and retains common lint rules;
 ragy-specific type and path exclusions are removed.
 
@@ -234,3 +234,16 @@ Routery artifacts. A missing nested archive must fail with no public
 fallback. Check exact versions and origins, both the module graph and
 compiled test dependencies, then execute the consumer. A successful build
 alone does not establish live application behavior.
+
+## Local workflow
+
+Run `make act` from a committed checkout with Docker Desktop 4.96.3 (Engine 29.9.2),
+act 0.2.97 and Linux arm64 available. The image digest is pinned in
+[scripts/act.sh](../scripts/act.sh). Each run clones HEAD, ignores uncommitted
+files and uses empty input, environment, secret and variable files. No host
+cloud credentials are required. Allow HTTPS for actions, Go and dependencies.
+The single check job has no matrix. Fixtures cover PR to main, push to main
+and a root v* tag. Nested module tags do not match. Record every exit code.
+A failed action fetch or missing job blocks acceptance. Rerun missing Make
+targets locally for diagnosis. Run `make compat` for just the isolated
+[dependency profiles](cloud-readiness.md).

@@ -72,3 +72,10 @@ The consumer gate copies its manifest and sums outside the checkout,
 matches the root requirement to the adapter's selected release requirement
 and runs discovery and race tests with the temporary manifest in read-only
 mode. An empty consumer suite fails. Both checked-in manifests stay intact.
+
+Before publication verify that workflow 254796745 in skosovsky/routery
+(.github/workflows/ci.yml) remains disabled_manually and branch rules do
+not require it. Run [make act](../verification.md#local-workflow) on the
+source SHA and retain all three check results. The release-check matrix
+remains mandatory. Recheck workflow state after publication. Only the
+owner should restore its original active state as a deliberate rollback.
