@@ -247,3 +247,8 @@ and a root v* tag. Nested module tags do not match. Record every exit code.
 A failed action fetch or missing job blocks acceptance. Rerun missing Make
 targets locally for diagnosis. Run `make compat` for just the isolated
 [dependency profiles](cloud-readiness.md).
+
+The runner fetches actions/setup-go v7.1.0 once via HTTPS and checks
+its commit d8cbb8045d7f43706b9177cceb36c1f91a6644d5. To reuse a local
+clone at this revision, set ACT_SETUP_GO to its absolute directory.
+Only the Git archive of that commit is used.

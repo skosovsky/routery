@@ -12,6 +12,17 @@ docker version --format '{{.Server.Version}}'
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/home"
+# Fetch once via Git's HTTPS transport and pass the exact action to all events.
+setup_ref=actions/setup-go@v7.1.0
+setup_sha=d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+git_unsigned show "$sha:.github/workflows/ci.yml" | grep -F "uses: $setup_ref"
+action="${ACT_SETUP_GO:-$tmp/setup-go}"
+if [[ -z ${ACT_SETUP_GO:-} ]]; then
+  git_unsigned clone -q --depth 1 --branch "${setup_ref#*@}" https://github.com/actions/setup-go.git "$action"
+fi
+[[ $(git_unsigned -C "$action" rev-parse HEAD) == "$setup_sha" ]]
+mkdir "$tmp/action"
+git_unsigned -C "$action" archive "$setup_sha" | tar -x -C "$tmp/action"
 rc=0
 for kind in pr main tag; do
   dir="$tmp/$kind"
@@ -33,7 +44,7 @@ for kind in pr main tag; do
   (cd "$dir" && env -i PATH="$PATH" HOME="$tmp/home" DOCKER_HOST="$socket" GIT_ALLOW_PROTOCOL=https:file \
     GIT_CONFIG_COUNT=3 GIT_CONFIG_KEY_0=commit.gpgSign GIT_CONFIG_KEY_1=tag.gpgSign GIT_CONFIG_KEY_2=push.gpgSign \
     GIT_CONFIG_VALUE_0=false GIT_CONFIG_VALUE_1=false GIT_CONFIG_VALUE_2=false \
-    act "$event" -W .github/workflows/ci.yml -e "$tmp/event.json" --container-architecture "$arch" \
+    act "$event" --local-repository "$setup_ref=$tmp/action" -W .github/workflows/ci.yml -e "$tmp/event.json" --container-architecture "$arch" \
     --container-daemon-socket=- --pull=false -P "ubuntu-latest=$image" \
     --env-file /dev/null --input-file /dev/null --var-file /dev/null --secret-file /dev/null) || code=$?
   echo "check $kind exit $code"
