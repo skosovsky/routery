@@ -2,6 +2,8 @@
 
 ## Install Script
 
+Copy [the startup instructions](routery-start.md) into the Cloud **Start skill** field.
+
 Use this Install script in Cloud with a checkout named `routery` and Docker enabled.
 Background repository refreshes do not rerun installation. After bootstrap changes,
 rerun the installer in Cloud setup and save the prepared environment for future chats.
