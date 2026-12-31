@@ -1,7 +1,7 @@
 ---
 id: 0037
 title: "Подготовить рабочую среду и кеши act на Linux и macOS"
-status: in-progress
+status: blocked
 priority: high
 created: 2026-12-31
 ---
@@ -19,3 +19,10 @@ created: 2026-12-31
 Проверить установку, повторный запуск, make check и три события make act.
 
 ## Заметки
+
+[Реализация](https://github.com/skosovsky/routery/commit/16e8f7507672efe8d89e4ead50e52fd54b60f4a3).
+На Linux AMD64 прошли установка в отдельном клоне без .tools с доступными кешами Go,
+повторная установка, прогрев Docker и make check. В make act PR и main вернули 0.
+Для тега прошли make check и интеграционные тесты, запуск прерван во время E2E.
+Для закрытия нужен завершённый прогон тега. Архивы Go и act для обеих архитектур
+macOS проверены по SHA-256, запуск на Mac не проводился.
