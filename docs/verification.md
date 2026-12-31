@@ -237,8 +237,10 @@ alone does not establish live application behavior.
 
 ## Local workflow
 
-Run `make act` from a committed checkout with Docker Desktop 4.96.3 (Engine 29.9.2),
-act 0.2.97 and Linux arm64 available. The image digest is pinned in
+Run `make act` from a committed checkout with act 0.2.97 and a Linux Docker
+server (tested with Engine 29.9.2). The script selects `linux/amd64` or
+`linux/arm64` from the Docker server platform, including Docker Desktop on
+Apple Silicon. Both platforms use the same multi-platform image digest pinned in
 [scripts/act.sh](../scripts/act.sh). Each run clones HEAD, ignores uncommitted
 files and uses empty input, environment, secret and variable files. No host
 cloud credentials are required. Allow HTTPS for actions, Go and dependencies.

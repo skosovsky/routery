@@ -17,7 +17,11 @@ done
 git_env+=("GIT_CONFIG_COUNT=$i")
 sha=$(git_unsigned rev-parse HEAD)
 image=catthehacker/ubuntu@sha256:6a02a73c40afee2b08159858a4c57fc1977da4c6f53a2e9b807f7677f16616f1
-arch=linux/arm64
+arch=$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')
+case "$arch" in
+  linux/amd64|linux/arm64) ;;
+  *) echo "Unsupported Docker platform: $arch" >&2; exit 1 ;;
+esac
 socket=$(docker context inspect --format '{{.Endpoints.docker.Host}}')
 act --version
 docker version --format '{{.Server.Version}}'
