@@ -86,8 +86,7 @@
 ```bash
 #!/usr/bin/env bash
 set -euo pipefail
-bash scripts/setup.sh
-make check
+bash scripts/install.sh
 ```
 
-Запускать в корне репозитория. Скрипт требует Bash. В нём нет генерации кода, поскольку в текущем дереве нет директив go:generate. Сохраняй .tools, GOMODCACHE и GOCACHE между установкой и работой агента.
+Запускать в корне репозитория. Для Cloud см. [Install script](verification.md#install-script). Скрипт требует Bash. В нём нет генерации кода, поскольку в текущем дереве нет директив go:generate. Сохраняй .tools, GOMODCACHE и GOCACHE между установкой и работой агента.

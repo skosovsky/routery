@@ -1,11 +1,37 @@
 # Repository verification
 
-On Debian 12 or Ubuntu with Bash and root access, run `bash scripts/setup.sh` from
-the repository root. On a prepared machine use `make setup`. The script installs
-missing build prerequisites with apt when needed, checks the Linux Go archive
-against a pinned SHA-256, and installs tools under .tools/. It downloads and
-verifies the ten module graphs and the consumer fixture. No generation step
-is required. See [.env.example](../.env.example) for optional settings.
+## Install Script
+
+Use this Install script in Cloud with a checkout named `routery` and Docker enabled.
+Background repository refreshes do not rerun installation. After bootstrap changes,
+rerun the installer in Cloud setup and save the prepared environment for future chats.
+On macOS run `bash scripts/install.sh` from the repository root after installing
+Xcode Command Line Tools, Python 3.9+ and starting Docker Desktop.
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ -f routery/scripts/install.sh ]]; then
+  cd routery
+elif [[ ! -f scripts/install.sh ]]; then
+  cd /workspace/routery
+fi
+bash scripts/install.sh
+```
+
+The installer runs `scripts/setup.sh` for host tools and module downloads, then
+verifies and installs act 0.2.97 under `.tools/bin`. It supports Linux and macOS
+on AMD64 and ARM64. Debian and Ubuntu need root access if build packages are
+missing. Go and act archives use pinned SHA-256 checksums. Keep `.tools` and
+the Go caches between sessions. Use `make setup` for host-only work and inside CI.
+
+With Docker available, the installer runs the committed CI steps through
+`make setup` on a disposable main checkout. The first run needs HTTPS and
+space for the image, the Go toolchain and dependencies. If Docker is unavailable
+during Cloud setup, the installer warns and finishes host preparation. Rerun
+`bash scripts/install.sh` when Docker starts. If the environment discards Docker
+volumes, the first `make act` repopulates them. End-to-end and compatibility
+checks may still need network access.
 
 Run `make check` after setup. It disables module downloads and automatic toolchain
 switching. Keep the module cache available. Loopback listeners, CGO and Git are
@@ -250,7 +276,13 @@ A failed action fetch or missing job blocks acceptance. Rerun missing Make
 targets locally for diagnosis. Run `make compat` for just the isolated
 [dependency profiles](cloud-readiness.md).
 
-The runner fetches actions/setup-go v7.1.0 once via HTTPS and checks
+The runner keeps Linux module and build caches in Docker volumes named
+`routery-<arch>-mod` and `routery-<arch>-build`. Go itself uses `act-toolcache`.
+Only run trusted commits against these shared caches. In Cloud with
+`CODEX_PROXY_CERT` and `HTTPS_PROXY`, the runner passes a credential-free
+proxy URL and mounts the system CA bundle read-only. TLS verification stays on.
+
+The runner caches actions/setup-go v7.1.0 under `.tools` and checks
 its commit d8cbb8045d7f43706b9177cceb36c1f91a6644d5. To reuse a local
 clone at this revision, set ACT_SETUP_GO to its absolute directory.
 Only the Git archive of that commit is used.

@@ -21,15 +21,22 @@ if [[ $(uname -s) == Linux ]]; then
 fi
 mkdir -p "$tools/bin"
 if [[ $(go env GOVERSION 2>/dev/null || true) != "go$version" ]]; then
-  case "$(uname -s)-$(uname -m)-$version" in
-    Linux-x86_64-1.27.5) arch=amd64; sha=174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91 ;;
-    Linux-aarch64-1.27.5) arch=arm64; sha=6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb ;;
+  case "$(uname -s)" in
+    Linux) os=linux; checksum=(sha256sum) ;;
+    Darwin) os=darwin; checksum=(shasum -a 256) ;;
+    *) echo "Install Go $version on this platform first" >&2; exit 1 ;;
+  esac
+  case "$os-$(uname -m)-$version" in
+    darwin-x86_64-1.27.5) arch=amd64; sha=830cfc7aa9cac957f03908131bee2a0e0e5d5b22f1596e2b5dcdd8740e1ee597 ;;
+    darwin-arm64-1.27.5) arch=arm64; sha=fc3e42ad253316ca380b8c79650e5949a2070035240bcba14020400eef19d2b0 ;;
+    linux-x86_64-1.27.5) arch=amd64; sha=174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91 ;;
+    linux-aarch64-1.27.5) arch=arm64; sha=6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb ;;
     *) echo "Install Go $version on this platform first" >&2; exit 1 ;;
   esac
   tmp=$(mktemp -d "$tools/bootstrap.XXXXXXXX")
   trap 'rm -rf "$tmp"' EXIT
-  curl --retry 3 -fsSL "https://dl.google.com/go/go$version.linux-$arch.tar.gz" -o "$tmp/go.tgz"
-  echo "$sha  $tmp/go.tgz" | sha256sum -c -
+  curl --retry 3 -fsSL "https://dl.google.com/go/go$version.$os-$arch.tar.gz" -o "$tmp/go.tgz"
+  echo "$sha  $tmp/go.tgz" | "${checksum[@]}" -c -
   tar -C "$tmp" -xzf "$tmp/go.tgz"
   mv "$tmp/go" "$tools/go-$version"
   ln -sfn "go-$version" "$tools/go"
